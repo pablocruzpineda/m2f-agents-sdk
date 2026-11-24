@@ -1,16 +1,18 @@
 import { Command } from 'commander';
 import fs from 'fs';
 import path from 'path';
-import type { KnowledgeResource, KnowledgeSchemaConfirmation } from '@mind2flow/agents-sdk';
+import type { KnowledgeAnalysis, KnowledgeResource, KnowledgeSchemaConfirmation } from '@mind2flow/agents-sdk';
 import { getClient } from '../config';
 import { applyMappingEdits } from '../mapping';
+import { analysisLine, budgetOf, catalogueCell, catalogueFilter, collect as collectOption, crossLines, isoDate, monthLines, othersLines, parseFields, withEmpty, withOptions } from '../knowledgeArgs';
 import { printTable, printJson, fail } from '../output';
 
 export function registerKnowledgeCommands(program: Command): void {
   const knowledge = program
     .command('knowledge')
     .description('Query and manage your GraphOS knowledge graph (the shared one, or with --agent an agent\'s own graph)')
-    .option('--agent <agentId>', 'Work in one of your agents\' own graph instead of the shared one (an upload there gives the agent its private graph)');
+    .option('--agent <agentId>', 'Work in one of your agents\' own graph instead of the shared one (an upload there gives the agent its private graph)')
+    .option('--conversations', 'With --agent: the agent\'s conversation graph (what it learned from its conversations) instead of its documents');
   /** The knowledge client, inside the agent's own graph when --agent is given. */
   /** "m2f knowledge" plus --agent when given, for the hints this command prints. */
   const cmd = () => {
@@ -18,9 +20,222 @@ export function registerKnowledgeCommands(program: Command): void {
     return agent ? `m2f knowledge --agent ${agent}` : 'm2f knowledge';
   };
   const kb = (): KnowledgeResource => {
-    const agent = (knowledge.opts() as { agent?: string }).agent;
+    const { agent, conversations } = knowledge.opts() as { agent?: string; conversations?: boolean };
+    if (conversations) {
+      if (!agent) throw new Error('--conversations needs --agent <agentId>: conversation graphs belong to one agent');
+      return getClient().knowledge.conversationsOf(agent);
+    }
     return agent ? getClient().knowledge.forAgent(agent) : getClient().knowledge;
   };
+  /** The agent a conversation command writes to — required, whether or not --conversations was given. */
+  const conversationGraph = (): KnowledgeResource => {
+    const { agent } = knowledge.opts() as { agent?: string };
+    if (!agent) throw new Error('This command needs --agent <agentId>: conversation graphs belong to one agent');
+    return getClient().knowledge.conversationsOf(agent);
+  };
+
+  knowledge
+    .command('search <question>')
+    .description('Search with everything the graph returns (facts, entities, passages) and options: focus, a moment or a window')
+    .option('-n, --num-results <n>', 'Max results (default 10)')
+    .option('--focus <name>', 'Center the results on a person, company or product')
+    .option('--as-of <date>', 'Only what was true at this date')
+    .option('--from <date>', 'Start of a window (not with --as-of)')
+    .option('--to <date>', 'End of a window (not with --as-of)')
+    .option('--json', 'Output raw JSON')
+    .action(async (question: string, opts: { numResults?: string; focus?: string; asOf?: string; from?: string; to?: string; json?: boolean }) => {
+      try {
+        const result = await kb().search(question, {
+          numResults: opts.numResults ? parseInt(opts.numResults, 10) : undefined,
+          focus: opts.focus,
+          asOf: isoDate(opts.asOf, '--as-of'),
+          validFrom: isoDate(opts.from, '--from'),
+          validTo: isoDate(opts.to, '--to'),
+        });
+        if (opts.json) return printJson(result);
+        if (result.focus_resolved) console.log(`(centered on: ${result.focus_resolved.name})`);
+        for (const f of result.results) console.log(`- ${f.fact}`);
+        for (const e of result.entities) console.log(`* ${e.name}: ${e.summary ?? ''}`);
+        if (!result.results.length && !result.entities.length && !result.passages.length) console.log('No matching knowledge found.');
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  knowledge
+    .command('analyze <question>')
+    .description('Ask the same question of every thread/document in a set and count the answers (reads each with a model — try --dry-run first)')
+    .option('--field <name:description>', 'What to return per item; repeat for several (1-8)', collectOption, [])
+    .option('--from <date>', 'Only items dated from here')
+    .option('--to <date>', 'Only items dated until here')
+    .option('--contact <id>', 'Conversation graphs: only this contact (phone, WhatsApp id or session id); repeatable', collectOption, [])
+    .option('--query <text>', 'Only the items a search for this text finds')
+    .option('--max-items <n>', 'At most this many items, most recent first (default 60, max 300; max 2000 with --background)')
+    .option('--dry-run', 'Only the size and estimated cost of the set')
+    .option('--background', 'Run it in the background: prints its id at once (follow it with "knowledge analysis <id>")')
+    .option('--budget <usd>', 'With --background: stop once the real spend reaches this many USD')
+    .option('--wait', 'With --background: show its progress until it ends')
+    .option('--options <field=a|b|c>', 'The only values a field may take, e.g. "brand=BMW|Audi|Other"; repeatable', collectOption, [])
+    .option('--empty <field=a|b>', 'Which of a field\'s --options mean "nothing to count", e.g. "fault=Not reported"; repeatable', collectOption, [])
+    .option('--cross-by <field>', 'Pattern: break every other field down by this field\'s values')
+    .option('--by-month', 'Pattern: count every value per month')
+    .option('--json', 'Output raw JSON')
+    .action(async (question: string, opts: { field: string[]; from?: string; to?: string; contact: string[]; query?: string; maxItems?: string; dryRun?: boolean; background?: boolean; budget?: string; wait?: boolean; options: string[]; empty: string[]; crossBy?: string; byMonth?: boolean; json?: boolean }) => {
+      try {
+        const fields = withEmpty(withOptions(parseFields(opts.field), opts.options), opts.empty);
+        if (opts.crossBy && !fields.some((f) => f.name === opts.crossBy)) throw new Error(`--cross-by must be one of the --field names`);
+        if (!fields.length) throw new Error('Give at least one --field, e.g. --field "reason:why they did not buy"');
+        if ((opts.budget || opts.wait) && !opts.background) throw new Error('--budget and --wait go with --background');
+        if (opts.background && !opts.dryRun) {
+          let state = await kb().startAnalysis({
+            question,
+            fields,
+            validFrom: isoDate(opts.from, '--from'),
+            validTo: isoDate(opts.to, '--to'),
+            contacts: opts.contact.length ? opts.contact : undefined,
+            query: opts.query,
+            maxItems: opts.maxItems ? parseInt(opts.maxItems, 10) : undefined,
+            budgetUsd: budgetOf(opts.budget),
+            crossBy: opts.crossBy,
+            byMonth: opts.byMonth,
+          });
+          if (!opts.wait) {
+            if (opts.json) return printJson(state);
+            console.log(`Analysis ${state.id} started: reads ${state.estimate?.items ?? state.total_items} of ${state.total_items} items, estimated USD ${state.estimate?.usd ?? '?'}`);
+            console.log(`Follow it: m2f knowledge analysis ${state.id}`);
+            return;
+          }
+          state = await kb().waitForAnalysis(state.id, { onPoll: (s) => { if (!opts.json) console.log(analysisLine(s)); } });
+          if (opts.json) return printJson(state);
+          if (state.result) printAnalysisResult(state.result);
+          if (state.error) console.log(`Error: ${state.error}`);
+          return;
+        }
+        const result = await kb().analyze({
+          question,
+          fields,
+          validFrom: isoDate(opts.from, '--from'),
+          validTo: isoDate(opts.to, '--to'),
+          contacts: opts.contact.length ? opts.contact : undefined,
+          query: opts.query,
+          maxItems: opts.maxItems ? parseInt(opts.maxItems, 10) : undefined,
+          dryRun: opts.dryRun,
+          crossBy: opts.crossBy,
+          byMonth: opts.byMonth,
+        });
+        if (opts.json) return printJson(result);
+        console.log(`${result.total_items} items in the set — estimated USD ${result.estimate.usd} with ${result.estimate.model}`);
+        if (opts.dryRun) return;
+        printAnalysisResult(result);
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  knowledge
+    .command('analysis <analysisId>')
+    .description('A background analysis: status, progress, real spend so far, and its result once it ends')
+    .option('--wait', 'Show its progress until it ends')
+    .option('--json', 'Output raw JSON')
+    .action(async (analysisId: string, opts: { wait?: boolean; json?: boolean }) => {
+      try {
+        const state = opts.wait
+          ? await kb().waitForAnalysis(analysisId, { onPoll: (s) => { if (!opts.json) console.log(analysisLine(s)); } })
+          : await kb().getAnalysis(analysisId);
+        if (opts.json) return printJson(state);
+        if (!opts.wait) console.log(analysisLine(state));
+        if (state.result) printAnalysisResult(state.result);
+        if (state.error) console.log(`Error: ${state.error}`);
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  knowledge
+    .command('analysis-cancel <analysisId>')
+    .description('Stop a background analysis before its next batch (what was read so far is kept and was spent)')
+    .option('--json', 'Output raw JSON')
+    .action(async (analysisId: string, opts: { json?: boolean }) => {
+      try {
+        const state = await kb().cancelAnalysis(analysisId);
+        if (opts.json) return printJson(state);
+        console.log(analysisLine(state));
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  knowledge
+    .command('mentions')
+    .description('Count what the graph mentions, exactly and with no model (e.g. --type Need in a conversation graph)')
+    .option('--type <entityType>', 'Need, Concern, Commitment, Product, Person, …')
+    .option('--from <date>', 'Start of a window')
+    .option('--to <date>', 'End of a window')
+    .option('--contact <id>', 'Only this contact; repeatable', collectOption, [])
+    .option('--limit <n>', 'Default 20, max 100')
+    .option('--compare <graph>', 'Conversation graphs: check against the "agent" or "shared" catalogue (uses a model, small cost)')
+    .option('--missing', 'With --compare: only what the catalogue does NOT have (close ones included)')
+    .option('--found', 'With --compare: only what the catalogue has')
+    .option('--json', 'Output raw JSON')
+    .action(async (opts: { type?: string; from?: string; to?: string; contact: string[]; limit?: string; compare?: string; missing?: boolean; found?: boolean; json?: boolean }) => {
+      try {
+        if (opts.compare && opts.compare !== 'agent' && opts.compare !== 'shared') throw new Error('--compare must be "agent" or "shared"');
+        const result = await kb().mentions({
+          entityType: opts.type,
+          validFrom: isoDate(opts.from, '--from'),
+          validTo: isoDate(opts.to, '--to'),
+          contacts: opts.contact.length ? opts.contact : undefined,
+          limit: opts.limit ? parseInt(opts.limit, 10) : undefined,
+          compareWith: opts.compare as 'agent' | 'shared' | undefined,
+          inCatalogue: catalogueFilter(opts),
+        });
+        if (opts.json) return printJson(result);
+        printTable(
+          result.results.map((r) => ({
+            name: r.name,
+            type: r.type ?? '',
+            items: r.items,
+            contacts: r.contacts,
+            catalogue: catalogueCell(r.catalogue),
+          })),
+          ['name', 'type', 'items', 'contacts', 'catalogue']
+        );
+        for (const note of result.notes) console.log(`Note: ${note}`);
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  knowledge
+    .command('push-threads <file>')
+    .description('Add conversation threads from a JSON file ({"threads":[…]} or […]) to an agent\'s conversation graph (needs --agent)')
+    .option('--json', 'Output raw JSON')
+    .action(async (file: string, opts: { json?: boolean }) => {
+      try {
+        const parsed: unknown = JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'));
+        const threads = Array.isArray(parsed) ? parsed : (parsed as { threads?: unknown }).threads;
+        if (!Array.isArray(threads) || !threads.length) throw new Error('The file must hold a list of threads, or {"threads": [...]}');
+        const result = await conversationGraph().pushThreads(threads);
+        if (opts.json) return printJson(result);
+        console.log(`Queued ${result.threads} threads (${result.messages} messages). Messages already in the graph are skipped at no cost.`);
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  knowledge
+    .command('forget-contact <identifiers...>')
+    .description('Remove everything one contact said from an agent\'s conversation graph (needs --agent and --yes)')
+    .option('--yes', 'Confirm: this cannot be undone')
+    .action(async (identifiers: string[], opts: { yes?: boolean }) => {
+      try {
+        if (!opts.yes) throw new Error('This removes everything the contact said. Run again with --yes to confirm.');
+        const result = await conversationGraph().forgetContact(identifiers);
+        console.log(`Removed ${result.episodes_removed} conversation passages and ${result.contacts_removed} contact.`);
+      } catch (error) {
+        fail(error);
+      }
+    });
 
   knowledge
     .command('query <question>')
@@ -569,4 +784,16 @@ export function registerKnowledgeCommands(program: Command): void {
     .action(async () => {
       try { printJson(await getClient().knowledge.keyStatus()); } catch (error) { fail(error); }
     });
+}
+
+/** The tallies of an analysis answer, as the CLI prints them. */
+function printAnalysisResult(result: KnowledgeAnalysis): void {
+  console.log(`Read ${result.analyzed}.${result.spent ? ` Spent USD ${result.spent.usd}.` : ''}`);
+  for (const [name, values] of Object.entries(result.aggregates)) {
+    console.log('');
+    console.log(`${name}:`);
+    for (const v of values.slice(0, 15)) console.log(`  ${v.items}  ${v.value}`);
+  }
+  for (const line of [...othersLines(result.others), ...crossLines(result.cross), ...monthLines(result.by_month)]) console.log(line);
+  for (const note of result.notes) console.log(`Note: ${note}`);
 }

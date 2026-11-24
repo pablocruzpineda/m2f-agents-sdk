@@ -416,6 +416,66 @@ const usage = await m2f.knowledge.getUsage();   // episodes, queries, est. LLM s
 
 Requires the `knowledge:read` / `knowledge:write` scopes, and the account must have an **OpenAI key** configured in the dashboard (check with `m2f.knowledge.keyStatus()`). Full guide: [docs/knowledge.md](docs/knowledge.md).
 
+### Questions across everything, and conversation graphs
+
+A search returns what is most similar to a question. "What are the main reasons people did not buy this month?" is a count over all of them, so it has its own calls:
+
+```ts
+// Full search with options: focus on one person/product, a moment (asOf) or a window
+const r = await m2f.knowledge.search('shipping', { focus: 'Laura', validFrom: '2026-11-01T00:00:00Z' });
+
+// Ask the same question of every thread/document in a set and count the answers.
+// It reads each item with a model on your key — ask for the estimate first.
+const plan = await m2f.knowledge.analyze({ question: 'Why did they not buy?', fields: [{ name: 'reason' }], dryRun: true });
+const answer = await m2f.knowledge.analyze({ question: 'Why did they not buy?', fields: [{ name: 'reason' }] });
+
+// Count what the graph mentions — exact, no model
+const needs = await m2f.knowledge.mentions({ entityType: 'Need' });
+```
+
+An agent that **learns from its conversations** (switched on per agent) keeps them in a graph of their own, apart from every documents graph, so one customer's words never reach another customer's answer. Contacts are stored only as a keyed hash of their phone / WhatsApp id. Work in it with `conversationsOf(agentId)`:
+
+```ts
+const conv = m2f.knowledge.conversationsOf('agent_123');
+await conv.analyze({ question: 'Why did they not buy?', fields: [{ name: 'reason' }], validFrom: '2026-11-01T00:00:00Z' });
+// Large sets (up to 2000 items) run in the background: an id at once, then progress, real spend and the result.
+const run = await conv.startAnalysis({ question: 'Why did they not buy?', fields: [{ name: 'reason' }], maxItems: 2000, budgetUsd: 2 });
+const done = await conv.waitForAnalysis(run.id, { onPoll: (s) => console.log(s.status, s.progress.spent_usd) });
+// conv.cancelAnalysis(run.id) stops it before its next batch; what was read is kept.
+// Patterns — what concentrates in one group, what changes over time. Give the field you cross by a
+// closed list of options so every item lands in the same bucket; cross and by_month are computed by
+// code from the answers (no extra cost).
+const p = await conv.analyze({
+  question: 'Why did they not buy?',
+  fields: [{ name: 'reason' }, { name: 'brand', options: ['BMW', 'Audi', 'Volvo', 'Other'] }],
+  crossBy: 'brand',   // p.cross.tables.reason → each reason split by brand
+  byMonth: true,      // p.by_month.fields.reason → each reason counted per month
+});
+// `empty`: which options mean "nothing to count" — still counted, shown apart, never the top answer.
+// When an item fits no option, the model says what it was: p.others.fault → what "Other" held, counted.
+const f = await conv.analyze({
+  question: 'Which faults do customers report?',
+  fields: [{ name: 'fault', options: ['No internet', 'Slow', 'Not reported', 'Other'], empty: ['Not reported'] }],
+});
+// What people asked for that the agent's catalogue does not have. Each one is checked against the
+// closest catalogue records (a small model cost): catalogue.match is 'yes' | 'close' | 'no', with `why`.
+await conv.mentions({ entityType: 'Need', compareWith: 'shared', inCatalogue: false });
+// Threads from another channel or a CRM; a thread sent again costs only its new messages
+await conv.pushThreads([{ thread_id: 't1', contact: '+523312345678', messages: [{ role: 'contact', text: 'Hi', at: '2026-11-03T15:00:00Z' }] }]);
+await conv.forgetContact(['+523312345678']);
+```
+
+```bash
+m2f knowledge analyze "Why did they not buy?" --field "reason:why, if they said" --dry-run
+m2f knowledge --agent agent_123 --conversations analyze "Why did they not buy?" --field reason --background --max-items 2000 --budget 2 --wait
+m2f knowledge --agent agent_123 --conversations analyze "Why did they not buy?" --field reason --field brand --options "brand=BMW|Audi|Volvo|Other" --cross-by brand --by-month
+m2f knowledge --agent agent_123 --conversations analyze "Which faults?" --field fault --options "fault=No internet|Slow|Not reported|Other" --empty "fault=Not reported"
+m2f knowledge --agent agent_123 --conversations analysis an_123      # status, progress, real spend, result
+m2f knowledge --agent agent_123 --conversations analysis-cancel an_123
+m2f knowledge --agent agent_123 --conversations mentions --type Need --compare shared --missing
+m2f knowledge --agent agent_123 push-threads ./threads.json
+```
+
 ## Using the CLI from AI coding assistants
 
 The CLI is designed to be operated by agents (Claude Code, Cursor, etc.) as well as humans:

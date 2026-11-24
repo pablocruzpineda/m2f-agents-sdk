@@ -86,7 +86,7 @@
     },
     {
       "name": "Knowledge",
-      "description": "GraphOS temporal knowledge graph: sources, ingestion, hybrid query and graph exploration. Scopes: knowledge:read / knowledge:write. Requires an OpenAI key on the account (BYOK) for ingestion and query. Agent graphs: add ?agentId=<one of your agents> to any of these routes to work in that agent's own graph instead of the shared one — create a source, upload files (recorded on the agent, which makes it read its own graph), sync, confirm columns, records, query, manual facts; deleting a source there removes it from the agent. GET /knowledge/graph/namespaces lists the agents that have one."
+      "description": "GraphOS temporal knowledge graph: sources, ingestion, hybrid query and graph exploration. Scopes: knowledge:read / knowledge:write. Requires an OpenAI key on the account (BYOK) for ingestion and query. Agent graphs: add ?agentId=<one of your agents> to any of these routes to work in that agent's own graph instead of the shared one — create a source, upload files (recorded on the agent, which makes it read its own graph), sync, confirm columns, records, query, manual facts; deleting a source there removes it from the agent. GET /knowledge/graph/namespaces lists the agents that have one. Conversation graphs: an agent that learns from its conversations (or that you push threads to) has a separate graph of them — add ?agentId=<agent>&graph=conversations to query, analyze, mentions, graph and summary routes to read it. It is never mixed with documents, so one customer's words never reach another customer's answer."
     }
   ],
   "paths": {
@@ -23826,6 +23826,31 @@
         ],
         "summary": "Query the knowledge graph (hybrid search over facts)",
         "operationId": "queryKnowledge",
+        "description": "Returns facts in `results`, plus entity summaries (`entities`), verbatim source passages (`passages`) and topics (`communities`). Optional: `focus` reranks around one person/product; `as_of` returns what was true at a moment; `valid_from`/`valid_to` a window (not with as_of).",
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": false,
+            "description": "Optional: one of your agents — its own graph instead of the shared one",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "graph",
+            "in": "query",
+            "required": false,
+            "description": "With agentId: \"conversations\" for the agent's conversation graph",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "documents",
+                "conversations"
+              ]
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -23842,7 +23867,27 @@
                   },
                   "num_results": {
                     "type": "integer",
-                    "default": 10
+                    "default": 10,
+                    "maximum": 50
+                  },
+                  "focus": {
+                    "type": "string",
+                    "description": "A person, company or product the results should center on"
+                  },
+                  "as_of": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Only facts true at this moment"
+                  },
+                  "valid_from": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Start of a window (not with as_of)"
+                  },
+                  "valid_to": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "End of a window (not with as_of)"
                   }
                 }
               }
@@ -23875,6 +23920,28 @@
                           "items": {
                             "$ref": "#/components/schemas/KnowledgeFact"
                           }
+                        },
+                        "entities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "passages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "communities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "focus_resolved": {
+                          "type": "object",
+                          "nullable": true
                         }
                       }
                     }
@@ -23904,6 +23971,1592 @@
           },
           "403": {
             "description": "API key lacks the required scope (or IP not whitelisted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/analyze": {
+      "post": {
+        "tags": [
+          "Knowledge"
+        ],
+        "summary": "Ask one question of every thread/document in a set and count the answers",
+        "operationId": "analyzeKnowledge",
+        "description": "For \"across all of them\" questions a search cannot answer: main reasons people did not buy, most requested products, common problems across meeting minutes. Each item (a conversation thread, or a document) is read once by a model on the account's key, so it costs money — send `dry_run: true` first for the size and estimated USD. Different from POST /agents/{agentId}/conversations/analyze, which reads an agent's raw messages with no setup: this reads what is in a graph. Answered while you wait up to 300 items. With `background: true` it answers at once (202) with an analysis id, reads up to 2000 items, and GET /knowledge/analyses/{analysisId} gives its progress, real spend so far and result; `budget_usd` stops it once the real spend reaches it. Patterns, computed by code from the answers at no extra cost: `cross_by` (a field name) adds `cross`, every other field broken down by that field's values (e.g. reason × brand); `by_month: true` adds `by_month`, every value counted per month. Give a field `options` so every item lands in the same buckets.",
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": false,
+            "description": "Optional: one of your agents",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "graph",
+            "in": "query",
+            "required": false,
+            "description": "With agentId: \"conversations\" for the agent's conversation graph",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "documents",
+                "conversations"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "question",
+                  "fields"
+                ],
+                "properties": {
+                  "question": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 8,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "options": {
+                          "type": "array",
+                          "maxItems": 20,
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The only values this field may take; anything else goes to the field's own \"Other\" option, or \"other\""
+                        },
+                        "empty": {
+                          "type": "array",
+                          "maxItems": 5,
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Which of the options mean \"nothing to count\" (e.g. \"No consta\"): still counted, shown apart by readers. Each must be one of the options; never the catch-all"
+                        }
+                      }
+                    }
+                  },
+                  "valid_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "valid_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "contacts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Conversation graphs: only these contacts (phone, WhatsApp id or session id)"
+                  },
+                  "query": {
+                    "type": "string",
+                    "description": "Only the items a search for this text finds"
+                  },
+                  "max_items": {
+                    "type": "integer",
+                    "default": 60,
+                    "maximum": 2000,
+                    "description": "Up to 300 while you wait; up to 2000 with background"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "background": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Run it in the background: answers at once (202) with an analysis id"
+                  },
+                  "budget_usd": {
+                    "type": "number",
+                    "description": "Background only: no new batch starts once the real spend reaches this (USD)"
+                  },
+                  "cross_by": {
+                    "type": "string",
+                    "description": "Pattern: every other field broken down by this field's values (must name one of the fields)"
+                  },
+                  "by_month": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Pattern: every field's values counted per month of each item's date"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Analysis",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "payload": {
+                      "type": "object",
+                      "properties": {
+                        "question": {
+                          "type": "string"
+                        },
+                        "fields": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "total_items": {
+                          "type": "integer"
+                        },
+                        "analyzed": {
+                          "type": "integer"
+                        },
+                        "estimate": {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "integer"
+                            },
+                            "batches": {
+                              "type": "integer"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "usd": {
+                              "type": "number"
+                            }
+                          }
+                        },
+                        "results": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "aggregates": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "items": {
+                                  "type": "integer"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "cross": {
+                          "type": "object",
+                          "description": "Only with cross_by",
+                          "properties": {
+                            "by": {
+                              "type": "string"
+                            },
+                            "columns": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "items": {
+                                    "type": "integer"
+                                  }
+                                }
+                              }
+                            },
+                            "tables": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "value": {
+                                      "type": "string"
+                                    },
+                                    "items": {
+                                      "type": "integer"
+                                    },
+                                    "by": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "value": {
+                                            "type": "string"
+                                          },
+                                          "items": {
+                                            "type": "integer"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "without_value": {
+                              "type": "integer",
+                              "description": "Items that gave no value for the cross_by field (left out of the tables)"
+                            }
+                          }
+                        },
+                        "by_month": {
+                          "type": "object",
+                          "description": "Only with by_month",
+                          "properties": {
+                            "months": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "month": {
+                                    "type": "string",
+                                    "example": "2026-10"
+                                  },
+                                  "items": {
+                                    "type": "integer"
+                                  }
+                                }
+                              }
+                            },
+                            "fields": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "value": {
+                                      "type": "string"
+                                    },
+                                    "items": {
+                                      "type": "integer"
+                                    },
+                                    "months": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "month": {
+                                            "type": "string"
+                                          },
+                                          "items": {
+                                            "type": "integer"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "undated": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "others": {
+                          "type": "object",
+                          "description": "Only when some item fit none of a field's options: per field, what its catch-all (\"Otro\") held — the model's short label for each such item, counted",
+                          "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "type": "string"
+                                },
+                                "items": {
+                                  "type": "integer"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "spent": {
+                          "type": "object",
+                          "properties": {
+                            "usd": {
+                              "type": "number"
+                            },
+                            "tokens_in": {
+                              "type": "integer"
+                            },
+                            "tokens_out": {
+                              "type": "integer"
+                            },
+                            "model": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "stopped": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            "cancelled",
+                            "budget",
+                            null
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Background analysis started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "payload": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "queued",
+                            "running",
+                            "done",
+                            "cancelled",
+                            "stopped",
+                            "failed"
+                          ]
+                        },
+                        "question": {
+                          "type": "string"
+                        },
+                        "fields": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "total_items": {
+                          "type": "integer"
+                        },
+                        "estimate": {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "integer"
+                            },
+                            "batches": {
+                              "type": "integer"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "usd": {
+                              "type": "number"
+                            }
+                          }
+                        },
+                        "progress": {
+                          "type": "object",
+                          "properties": {
+                            "batches_done": {
+                              "type": "integer"
+                            },
+                            "batches_total": {
+                              "type": "integer"
+                            },
+                            "items_total": {
+                              "type": "integer"
+                            },
+                            "tokens_in": {
+                              "type": "integer"
+                            },
+                            "tokens_out": {
+                              "type": "integer"
+                            },
+                            "spent_usd": {
+                              "type": "number"
+                            },
+                            "model": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "result": {
+                          "type": "object",
+                          "nullable": true,
+                          "description": "Once it ends: the same shape as a POST /knowledge/analyze answer"
+                        },
+                        "error": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "updated_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "No LLM key on the account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key lacks the required scope (or IP not whitelisted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/analyses/{analysisId}": {
+      "get": {
+        "tags": [
+          "Knowledge"
+        ],
+        "summary": "A background analysis: progress, real spend, result",
+        "operationId": "getKnowledgeAnalysis",
+        "description": "Status (queued, running, done, cancelled, stopped at its budget, failed), batches read, the real spend so far, and the result once it ends. Kept for 7 days. Use the same agentId/graph it was started on.",
+        "parameters": [
+          {
+            "name": "analysisId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": false,
+            "description": "The agent it was started on, if any",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "graph",
+            "in": "query",
+            "required": false,
+            "description": "The graph it was started on",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "documents",
+                "conversations"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Analysis state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "payload": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "queued",
+                            "running",
+                            "done",
+                            "cancelled",
+                            "stopped",
+                            "failed"
+                          ]
+                        },
+                        "question": {
+                          "type": "string"
+                        },
+                        "fields": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "total_items": {
+                          "type": "integer"
+                        },
+                        "estimate": {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "integer"
+                            },
+                            "batches": {
+                              "type": "integer"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "usd": {
+                              "type": "number"
+                            }
+                          }
+                        },
+                        "progress": {
+                          "type": "object",
+                          "properties": {
+                            "batches_done": {
+                              "type": "integer"
+                            },
+                            "batches_total": {
+                              "type": "integer"
+                            },
+                            "items_total": {
+                              "type": "integer"
+                            },
+                            "tokens_in": {
+                              "type": "integer"
+                            },
+                            "tokens_out": {
+                              "type": "integer"
+                            },
+                            "spent_usd": {
+                              "type": "number"
+                            },
+                            "model": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "result": {
+                          "type": "object",
+                          "nullable": true,
+                          "description": "Once it ends: the same shape as a POST /knowledge/analyze answer"
+                        },
+                        "error": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "updated_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key lacks the required scope (or IP not whitelisted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/analyses/{analysisId}/cancel": {
+      "post": {
+        "tags": [
+          "Knowledge"
+        ],
+        "summary": "Stop a background analysis",
+        "operationId": "cancelKnowledgeAnalysis",
+        "description": "Stops it before its next batch. What was read so far is kept in its result (and was spent).",
+        "parameters": [
+          {
+            "name": "analysisId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": false,
+            "description": "The agent it was started on, if any",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "graph",
+            "in": "query",
+            "required": false,
+            "description": "The graph it was started on",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "documents",
+                "conversations"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Analysis state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "payload": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "queued",
+                            "running",
+                            "done",
+                            "cancelled",
+                            "stopped",
+                            "failed"
+                          ]
+                        },
+                        "question": {
+                          "type": "string"
+                        },
+                        "fields": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "total_items": {
+                          "type": "integer"
+                        },
+                        "estimate": {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "integer"
+                            },
+                            "batches": {
+                              "type": "integer"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "usd": {
+                              "type": "number"
+                            }
+                          }
+                        },
+                        "progress": {
+                          "type": "object",
+                          "properties": {
+                            "batches_done": {
+                              "type": "integer"
+                            },
+                            "batches_total": {
+                              "type": "integer"
+                            },
+                            "items_total": {
+                              "type": "integer"
+                            },
+                            "tokens_in": {
+                              "type": "integer"
+                            },
+                            "tokens_out": {
+                              "type": "integer"
+                            },
+                            "spent_usd": {
+                              "type": "number"
+                            },
+                            "model": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "result": {
+                          "type": "object",
+                          "nullable": true,
+                          "description": "Once it ends: the same shape as a POST /knowledge/analyze answer"
+                        },
+                        "error": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "updated_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key lacks the required scope (or IP not whitelisted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/mentions": {
+      "post": {
+        "tags": [
+          "Knowledge"
+        ],
+        "summary": "Count what a graph mentions (exact; the catalogue check uses a model)",
+        "operationId": "countKnowledgeMentions",
+        "description": "Entities ranked by how many distinct threads/documents and contacts mention them, optionally by type (Need, Concern, Commitment, Product…) and window. Counting calls no model. In a conversation graph, `compare_with` (\"agent\" or \"shared\") checks each entity against that catalogue: exact name first, otherwise a model compares it with the closest catalogue records (needs an LLM key, a small cost). `catalogue.match` is \"yes\", \"close\" (near, but something differs — see `why`), \"no\" or \"unknown\". `in_catalogue: true` keeps the \"yes\" ones; `false` keeps \"close\" and \"no\" — what people asked for that it does not have.",
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": false,
+            "description": "Optional: one of your agents",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "graph",
+            "in": "query",
+            "required": false,
+            "description": "With agentId: \"conversations\" for the agent's conversation graph",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "documents",
+                "conversations"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "entity_type": {
+                    "type": "string"
+                  },
+                  "valid_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "valid_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "contacts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "default": 20,
+                    "maximum": 100
+                  },
+                  "compare_with": {
+                    "type": "string",
+                    "enum": [
+                      "agent",
+                      "shared"
+                    ]
+                  },
+                  "in_catalogue": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Mentions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "payload": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "results": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "uuid": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "items": {
+                                "type": "integer"
+                              },
+                              "contacts": {
+                                "type": "integer"
+                              },
+                              "mentions": {
+                                "type": "integer"
+                              },
+                              "in_catalogue": {
+                                "type": "boolean",
+                                "nullable": true,
+                                "description": "With compare_with: true for \"yes\", false for \"close\"/\"no\", null when it could not be checked"
+                              },
+                              "catalogue": {
+                                "type": "object",
+                                "properties": {
+                                  "match": {
+                                    "type": "string",
+                                    "enum": [
+                                      "yes",
+                                      "close",
+                                      "no",
+                                      "unknown"
+                                    ]
+                                  },
+                                  "products": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "values": {
+                                          "type": "object"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "why": {
+                                    "type": "string",
+                                    "nullable": true
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key lacks the required scope (or IP not whitelisted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/conversations/threads": {
+      "post": {
+        "tags": [
+          "Knowledge"
+        ],
+        "summary": "Add conversation threads to an agent's conversation graph",
+        "operationId": "pushConversationThreads",
+        "description": "Queued. A thread sent again costs only its new messages. Contacts are identified by phone, WhatsApp id (@s.whatsapp.net / @lid) or session id and stored only as a keyed hash; the contact's name, when given, labels them. Scope knowledge:write.",
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": false,
+            "description": "Required: the agent whose conversation graph receives the threads",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "threads"
+                ],
+                "properties": {
+                  "threads": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "thread_id",
+                        "contact",
+                        "messages"
+                      ],
+                      "properties": {
+                        "thread_id": {
+                          "type": "string"
+                        },
+                        "contact": {
+                          "type": "string",
+                          "description": "Phone, WhatsApp JID or session id"
+                        },
+                        "contact_name": {
+                          "type": "string"
+                        },
+                        "aliases": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Other identifiers of the same person (e.g. the phone behind an @lid)"
+                        },
+                        "channel": {
+                          "type": "string",
+                          "default": "chat"
+                        },
+                        "agent_name": {
+                          "type": "string"
+                        },
+                        "messages": {
+                          "type": "array",
+                          "maxItems": 500,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "role",
+                              "text",
+                              "at"
+                            ],
+                            "properties": {
+                              "role": {
+                                "type": "string",
+                                "enum": [
+                                  "contact",
+                                  "agent"
+                                ]
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "payload": {
+                      "type": "object",
+                      "properties": {
+                        "queued": {
+                          "type": "boolean"
+                        },
+                        "threads": {
+                          "type": "integer"
+                        },
+                        "messages": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key lacks the required scope (or IP not whitelisted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Agent not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/conversations/contacts/forget": {
+      "post": {
+        "tags": [
+          "Knowledge"
+        ],
+        "summary": "Remove everything one contact said from an agent's conversation graph",
+        "operationId": "forgetConversationContact",
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "query",
+            "required": false,
+            "description": "Required: the agent whose conversation graph holds the contact",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "identifiers"
+                ],
+                "properties": {
+                  "identifiers": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Phone, WhatsApp id or session id"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Forgotten",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "payload": {
+                      "type": "object",
+                      "properties": {
+                        "episodes_removed": {
+                          "type": "integer"
+                        },
+                        "contacts_removed": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key lacks the required scope (or IP not whitelisted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Agent not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -24186,7 +25839,7 @@
         "tags": [
           "Knowledge"
         ],
-        "summary": "The agents that have a graph of their own besides the shared one",
+        "summary": "The agents that have a graph of their own besides the shared one (kind: documents or conversations)",
         "operationId": "listKnowledgeNamespaces",
         "responses": {
           "200": {
@@ -31092,7 +32745,7 @@
         "required": [
           "type"
         ],
-        "description": "One of: heading {text, level}, text {markdown}, callout {tone, text}, kpis {items}, table {columns, rows | source}, chart {kind, x, y, rows | source}, excerpt {contact, messages}, test_results {cases}, diff {before, after}, divider. See the SDK types for every field.",
+        "description": "One of: heading {text, level}, text {markdown}, callout {tone, text}, kpis {items}, table {columns, rows | source, quiet}, chart {kind, x, y, yLabels, horizontal, quiet, rows | source}, excerpt {contact, messages}, test_results {cases}, diff {before, after}, divider. See the SDK types for every field.",
         "properties": {
           "type": {
             "type": "string",

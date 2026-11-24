@@ -19,6 +19,16 @@ import type {
   KnowledgeSource,
   KnowledgeSourceCreateParams,
   KnowledgeUsage,
+  KnowledgeNamespace,
+  KnowledgeSearchOptions,
+  KnowledgeSearchResult,
+  KnowledgeAnalyzeParams,
+  KnowledgeAnalysis,
+  KnowledgeAnalysisState,
+  KnowledgeStartAnalysisParams,
+  KnowledgeMentionsParams,
+  KnowledgeMentions,
+  ConversationThread,
 } from '../types.js';
 
 export type { UploadData } from '../upload.js';
@@ -43,6 +53,163 @@ export class KnowledgeResource {
    */
   forAgent(agentId: string): KnowledgeResource {
     return new KnowledgeResource(this.http.withQuery({ agentId }));
+  }
+
+  /**
+   * The conversation graph of one of your agents — what it learned from its own conversations
+   * (or from threads you push). Kept apart from every documents graph, so one customer's words
+   * never reach another customer's answer: `m2f.knowledge.conversationsOf(agentId).analyze(...)`,
+   * `.mentions(...)`, `.search(...)`, `.pushThreads(...)`, `.forgetContact(...)`.
+   */
+  conversationsOf(agentId: string): KnowledgeResource {
+    return new KnowledgeResource(this.http.withQuery({ agentId, graph: 'conversations' }));
+  }
+
+  /**
+   * Search with everything GraphOS returns — facts, entity summaries, verbatim passages,
+   * topics — and its options: `focus`, `asOf` (a moment) or `validFrom`/`validTo` (a window).
+   * {@link query} stays as it was and returns the facts only.
+   */
+  async search(query: string, options: KnowledgeSearchOptions = {}): Promise<KnowledgeSearchResult> {
+    const res = await this.http.post<KnowledgeSearchResult>(
+      '/knowledge/query',
+      {
+        query,
+        num_results: options.numResults ?? 10,
+        ...(options.focus ? { focus: options.focus } : {}),
+        ...(options.asOf ? { as_of: options.asOf } : {}),
+        ...(options.validFrom ? { valid_from: options.validFrom } : {}),
+        ...(options.validTo ? { valid_to: options.validTo } : {}),
+      },
+      { timeoutMs: 90_000 }
+    );
+    return res.payload!;
+  }
+
+  /**
+   * Ask the same question of every thread/document in a set and get the answers counted —
+   * "the main reasons people did not buy", "common problems across meeting minutes".
+   * Reads each item with a model on the account's key: send `dryRun: true` first for the
+   * size and estimated USD. Different from `agents.analyzeConversations`, which reads an
+   * agent's raw messages with no setup; this reads what is in a graph.
+   */
+  async analyze(params: KnowledgeAnalyzeParams): Promise<KnowledgeAnalysis> {
+    const res = await this.http.post<KnowledgeAnalysis>(
+      '/knowledge/analyze',
+      {
+        question: params.question,
+        fields: params.fields,
+        ...(params.validFrom ? { valid_from: params.validFrom } : {}),
+        ...(params.validTo ? { valid_to: params.validTo } : {}),
+        ...(params.contacts ? { contacts: params.contacts } : {}),
+        ...(params.query ? { query: params.query } : {}),
+        ...(params.maxItems !== undefined ? { max_items: params.maxItems } : {}),
+        ...(params.dryRun !== undefined ? { dry_run: params.dryRun } : {}),
+        ...(params.crossBy ? { cross_by: params.crossBy } : {}),
+        ...(params.byMonth !== undefined ? { by_month: params.byMonth } : {}),
+      },
+      { timeoutMs: 300_000 }
+    );
+    return res.payload!;
+  }
+
+  /**
+   * The same analysis, run in the background: answers at once with its id and estimate,
+   * and reads up to 2000 items. Follow it with `getAnalysis` / `waitForAnalysis`, stop it
+   * with `cancelAnalysis`. `budgetUsd` stops it once the real spend reaches it.
+   */
+  async startAnalysis(params: KnowledgeStartAnalysisParams): Promise<KnowledgeAnalysisState> {
+    const res = await this.http.post<KnowledgeAnalysisState>('/knowledge/analyze', {
+      question: params.question,
+      fields: params.fields,
+      ...(params.validFrom ? { valid_from: params.validFrom } : {}),
+      ...(params.validTo ? { valid_to: params.validTo } : {}),
+      ...(params.contacts ? { contacts: params.contacts } : {}),
+      ...(params.query ? { query: params.query } : {}),
+      ...(params.maxItems !== undefined ? { max_items: params.maxItems } : {}),
+      ...(params.budgetUsd !== undefined ? { budget_usd: params.budgetUsd } : {}),
+      ...(params.crossBy ? { cross_by: params.crossBy } : {}),
+      ...(params.byMonth !== undefined ? { by_month: params.byMonth } : {}),
+      background: true,
+    });
+    return res.payload!;
+  }
+
+  /** A background analysis: status, progress, real spend so far, and its result once it ends. */
+  async getAnalysis(analysisId: string): Promise<KnowledgeAnalysisState> {
+    const res = await this.http.get<KnowledgeAnalysisState>(`/knowledge/analyses/${encodeURIComponent(analysisId)}`);
+    return res.payload!;
+  }
+
+  /** Stop a background analysis before its next batch; what was read so far is kept (and was spent). */
+  async cancelAnalysis(analysisId: string): Promise<KnowledgeAnalysisState> {
+    const res = await this.http.post<KnowledgeAnalysisState>(`/knowledge/analyses/${encodeURIComponent(analysisId)}/cancel`, {});
+    return res.payload!;
+  }
+
+  /**
+   * Poll a background analysis until it ends (done, cancelled, stopped at its budget, or
+   * failed — a failed one is returned, not thrown). Throws M2FError on timeout (default 60 minutes).
+   */
+  async waitForAnalysis(
+    analysisId: string,
+    options: { intervalMs?: number; timeoutMs?: number; onPoll?: (state: KnowledgeAnalysisState) => void } = {}
+  ): Promise<KnowledgeAnalysisState> {
+    const intervalMs = options.intervalMs ?? 5_000;
+    const timeoutMs = options.timeoutMs ?? 3_600_000;
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const state = await this.getAnalysis(analysisId);
+      options.onPoll?.(state);
+      if (!['queued', 'running'].includes(state.status)) return state;
+      if (Date.now() + intervalMs > deadline) {
+        throw new M2FError(`Analysis ${analysisId} still ${state.status} after ${timeoutMs}ms`, 0, state);
+      }
+      await sleep(intervalMs);
+    }
+  }
+
+  /**
+   * Count what a graph mentions, exactly (counting calls no model): entities ranked by how many
+   * distinct threads/documents mention them. In a conversation graph, `compareWith` checks each
+   * one against a catalogue (`catalogue.match`: yes / close / no); `inCatalogue: false` lists what
+   * people asked for that it lacks, close ones included.
+   */
+  async mentions(params: KnowledgeMentionsParams = {}): Promise<KnowledgeMentions> {
+    const res = await this.http.post<KnowledgeMentions>('/knowledge/mentions', {
+      ...(params.entityType ? { entity_type: params.entityType } : {}),
+      ...(params.validFrom ? { valid_from: params.validFrom } : {}),
+      ...(params.validTo ? { valid_to: params.validTo } : {}),
+      ...(params.contacts ? { contacts: params.contacts } : {}),
+      ...(params.limit !== undefined ? { limit: params.limit } : {}),
+      ...(params.compareWith ? { compare_with: params.compareWith } : {}),
+      ...(params.inCatalogue !== undefined ? { in_catalogue: params.inCatalogue } : {}),
+    },
+      // The catalogue check reads the closest records with a model (~20-30 s for 40 entities).
+      params.compareWith ? { timeoutMs: 90_000 } : {}
+    );
+    return res.payload!;
+  }
+
+  /**
+   * Add threads to an agent's conversation graph — call it on `conversationsOf(agentId)` or
+   * `forAgent(agentId)`. Queued; a thread sent again costs only its new messages.
+   */
+  async pushThreads(threads: ConversationThread[]): Promise<{ queued: boolean; threads: number; messages: number }> {
+    const res = await this.http.post<{ queued: boolean; threads: number; messages: number }>(
+      '/knowledge/conversations/threads',
+      { threads }
+    );
+    return res.payload!;
+  }
+
+  /** Remove everything one contact said from an agent's conversation graph (on `conversationsOf(agentId)`). */
+  async forgetContact(identifiers: string[]): Promise<{ episodes_removed: number; contacts_removed: number }> {
+    const res = await this.http.post<{ episodes_removed: number; contacts_removed: number }>(
+      '/knowledge/conversations/contacts/forget',
+      { identifiers }
+    );
+    return res.payload!;
   }
 
   /** Ask the knowledge graph a natural-language question; returns temporal facts. */
@@ -284,8 +451,8 @@ export class KnowledgeResource {
   }
 
   /** The agents that have a graph of their own besides the shared one. */
-  async listNamespaces(): Promise<Array<{ namespace: string; agent_id: string; source_count: number }>> {
-    return (await this.http.get<Array<{ namespace: string; agent_id: string; source_count: number }>>('/knowledge/graph/namespaces')).payload ?? [];
+  async listNamespaces(): Promise<KnowledgeNamespace[]> {
+    return (await this.http.get<KnowledgeNamespace[]>('/knowledge/graph/namespaces')).payload ?? [];
   }
 
   /** How much is in the graph, by type — the shared graph, or one agent's own with `agentId`. */

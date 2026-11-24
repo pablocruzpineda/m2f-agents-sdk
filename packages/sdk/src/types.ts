@@ -457,6 +457,195 @@ export interface KnowledgeFact {
   invalid_at?: string | null;
 }
 
+/** One graph besides the shared one: an agent's documents, or what it learned from its conversations. */
+export interface KnowledgeNamespace {
+  namespace: string;
+  agent_id: string;
+  source_count: number;
+  kind?: 'documents' | 'conversations';
+}
+
+/** Options for {@link KnowledgeResource.search}. Use `asOf` or a window (`validFrom`/`validTo`), not both. */
+export interface KnowledgeSearchOptions {
+  numResults?: number;
+  /** A person, company or product the results should center on. */
+  focus?: string;
+  /** ISO date-time: only facts true at that moment. */
+  asOf?: string;
+  /** ISO date-time: start of a window. */
+  validFrom?: string;
+  /** ISO date-time: end of a window. */
+  validTo?: string;
+}
+
+/** Everything a search returns: facts, entity summaries, verbatim passages, topics. */
+export interface KnowledgeSearchResult {
+  query: string;
+  results: KnowledgeFact[];
+  entities: Array<{ uuid?: string | null; name: string; summary?: string | null }>;
+  passages: Array<{ uuid?: string | null; name?: string | null; content: string; source?: string | null }>;
+  communities: Array<{ uuid?: string | null; name?: string | null; summary?: string | null }>;
+  focus_resolved?: { uuid?: string | null; name: string; summary?: string | null } | null;
+}
+
+/** One question asked of every thread/document in a set. */
+export interface KnowledgeAnalyzeParams {
+  question: string;
+  /**
+   * What to return per item (1-8), e.g. `{ name: 'reason', description: 'why they did not buy' }`.
+   * `options` (max 20) makes a field take only those values — anything else goes to its own
+   * catch-all option ("Other"/"Otro"), or "other" — so every item lands in the same buckets.
+   */
+  /**
+   * `options`: the only values a field may take (anything else goes to its catch-all, "Other"/"Otro").
+   * `empty`: which of those options mean "nothing to count" (e.g. "Not mentioned") — counted, but shown apart.
+   */
+  fields: Array<{ name: string; description?: string; options?: string[]; empty?: string[] }>;
+  validFrom?: string;
+  validTo?: string;
+  /** Conversation graphs: only these contacts (phone, WhatsApp id or session id). */
+  contacts?: string[];
+  /** Only the items a search for this text finds. */
+  query?: string;
+  /** At most this many items, most recent first (default 60; max 300 with `analyze`, 2000 with `startAnalysis`). */
+  maxItems?: number;
+  /** Return the size and estimated cost of the set without reading it. */
+  dryRun?: boolean;
+  /** Pattern: every other field broken down by this field's values (must name one of the fields). Computed by code, no extra cost. */
+  crossBy?: string;
+  /** Pattern: every field's values counted per month of each item's date. */
+  byMonth?: boolean;
+}
+
+/** `crossBy`: every other field broken down by the values of the crossed field. */
+export interface KnowledgeAnalysisCross {
+  by: string;
+  /** The crossed field's values, most frequent first — the columns. */
+  columns: Array<{ value: string; items: number }>;
+  /** Per field: each answer with its total and how many items said it together with each column value. */
+  tables: Record<string, Array<{ value: string; items: number; by: Array<{ value: string; items: number }> }>>;
+  /** Items that gave no value for the crossed field (left out of the tables). */
+  without_value: number;
+}
+
+/** `byMonth`: every value counted per calendar month (UTC) of each item's date. */
+export interface KnowledgeAnalysisByMonth {
+  months: Array<{ month: string; items: number }>;
+  fields: Record<string, Array<{ value: string; items: number; months: Array<{ month: string; items: number }> }>>;
+  undated: number;
+}
+
+export interface KnowledgeStartAnalysisParams extends Omit<KnowledgeAnalyzeParams, 'dryRun'> {
+  /** Stop starting new batches once the real spend reaches this (USD). */
+  budgetUsd?: number;
+}
+
+/** A background analysis (`startAnalysis`), as `getAnalysis` returns it. Kept 7 days. */
+export interface KnowledgeAnalysisState {
+  id: string;
+  /** "stopped": it reached its budget. */
+  status: 'queued' | 'running' | 'done' | 'cancelled' | 'stopped' | 'failed';
+  question: string;
+  fields: string[];
+  total_items: number;
+  estimate: KnowledgeAnalysis['estimate'] | null;
+  progress: {
+    batches_done: number;
+    batches_total: number;
+    items_total: number;
+    tokens_in: number;
+    tokens_out: number;
+    /** What it really cost so far, from the tokens the model reported. */
+    spent_usd: number;
+    model?: string;
+  };
+  /** Once it ends: the same as an `analyze` answer, covering what was read. */
+  result: KnowledgeAnalysis | null;
+  error: string | null;
+  /** Set right after `cancelAnalysis` while the running batch finishes. */
+  cancel_requested?: boolean;
+  notes?: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KnowledgeAnalysis {
+  question: string;
+  fields: string[];
+  total_items: number;
+  analyzed: number;
+  estimate: { items: number; batches: number; model: string; input_tokens: number; output_tokens: number; usd: number };
+  results: Array<{ id: string; label: string; at: string | null; values: Record<string, string[]> }>;
+  /** Per field: each value with the number of items that said it, most frequent first. */
+  aggregates: Record<string, Array<{ value: string; items: number }>>;
+  /** Only with `crossBy`. */
+  cross?: KnowledgeAnalysisCross;
+  /** Only with `byMonth`. */
+  by_month?: KnowledgeAnalysisByMonth;
+  /** Only when some item fit none of a field's options: what the catch-all held, as short labels, counted. */
+  others?: Record<string, Array<{ value: string; items: number }>>;
+  notes: string[];
+  /** What the run really cost, from the tokens the model reported. */
+  spent?: { usd: number; tokens_in: number; tokens_out: number; model: string };
+  /** Background runs: "cancelled" or "budget" when they ended before reading everything. */
+  stopped?: 'cancelled' | 'budget' | null;
+}
+
+export interface KnowledgeMentionsParams {
+  /** Need, Concern, Commitment, Product, Person, Organization, Location, Financial, Event. */
+  entityType?: string;
+  validFrom?: string;
+  validTo?: string;
+  contacts?: string[];
+  limit?: number;
+  /**
+   * Conversation graphs: check each entity against the agent's own catalogue or the shared one
+   * (exact name, else a model compares it with the closest records — a small cost on the LLM key).
+   */
+  compareWith?: 'agent' | 'shared';
+  /** With compareWith: keep only what the catalogue has (true) or does not have, close ones included (false). */
+  inCatalogue?: boolean;
+}
+
+/** How an entity compares with a catalogue (mentions with `compareWith`). */
+export interface KnowledgeCatalogueMatch {
+  /** "close": a product is near but something the request states differs — read `why`. */
+  match: 'yes' | 'close' | 'no' | 'unknown';
+  products: Array<{ name: string; values: Record<string, unknown> }>;
+  why: string | null;
+}
+
+export interface KnowledgeMentions {
+  total: number;
+  results: Array<{
+    uuid: string;
+    name: string;
+    type: string | null;
+    summary: string | null;
+    /** Distinct threads/documents that mention it. */
+    items: number;
+    contacts: number;
+    mentions: number;
+    /** With compareWith: true for "yes", false for "close"/"no", null when it could not be checked. */
+    in_catalogue?: boolean | null;
+    catalogue?: KnowledgeCatalogueMatch;
+  }>;
+  notes: string[];
+}
+
+/** A conversation thread for an agent's conversation graph. */
+export interface ConversationThread {
+  thread_id: string;
+  /** Phone, WhatsApp JID (@s.whatsapp.net / @lid) or session id — stored only as a keyed hash. */
+  contact: string;
+  contact_name?: string;
+  /** Other identifiers of the same person (e.g. the phone behind an @lid). */
+  aliases?: string[];
+  channel?: string;
+  agent_name?: string;
+  messages: Array<{ role: 'contact' | 'agent'; text: string; at: string }>;
+}
+
 export type KnowledgeSourceType = 'file' | 'sql' | 'rest' | 'composio';
 
 export interface KnowledgeSource {
@@ -996,8 +1185,9 @@ export type ArtifactBlock =
   | { type: 'text'; markdown: string }
   | { type: 'callout'; tone: 'info' | 'success' | 'warning' | 'error'; text: string }
   | { type: 'kpis'; items: Array<{ label: string; value?: string | number; source?: SourceRef; format?: ArtifactFormat; hint?: string }> }
-  | { type: 'table'; title?: string; columns: Array<{ key: string; label: string; align?: 'left' | 'right' | 'center'; format?: ArtifactFormat }>; rows?: Array<Record<string, unknown>>; source?: SourceRef }
-  | { type: 'chart'; title?: string; kind: 'bar' | 'line' | 'area'; x: string; y: string[]; yLabels?: string[]; rows?: Array<Record<string, unknown>>; source?: SourceRef }
+  | { type: 'table'; title?: string; columns: Array<{ key: string; label: string; align?: 'left' | 'right' | 'center'; format?: ArtifactFormat }>; rows?: Array<Record<string, unknown>>; source?: SourceRef; quiet?: string[] }
+  /** `horizontal`: bars drawn sideways, for categories with long names. */
+  | { type: 'chart'; title?: string; kind: 'bar' | 'line' | 'area'; x: string; y: string[]; yLabels?: string[]; horizontal?: boolean; quiet?: string[]; rows?: Array<Record<string, unknown>>; source?: SourceRef }
   | { type: 'excerpt'; title?: string; contact?: string; messages: Array<{ role: 'customer' | 'agent'; content: string; at?: string }> }
   | { type: 'test_results'; title?: string; cases: Array<{ name: string; input: string; expected: string; answer?: string; verdict: 'pass' | 'fail' | 'partial' | 'error' | 'pending'; reason?: string; actions?: Array<{ tool: string; ok: boolean; error?: string; ids?: Record<string, string> }>; secs?: number }> }
   | { type: 'diff'; label?: string; before: string; after: string }
