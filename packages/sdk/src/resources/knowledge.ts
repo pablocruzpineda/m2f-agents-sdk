@@ -194,6 +194,11 @@ export class KnowledgeResource {
   /**
    * Add threads to an agent's conversation graph — call it on `conversationsOf(agentId)` or
    * `forAgent(agentId)`. Queued; a thread sent again costs only its new messages.
+   *
+   * Billing: the call costs the usual credit per request, and each conversation the graph
+   * learns costs 2 credits. A conversation is what a contact says until they go quiet for
+   * 12 hours; coming back later starts a new one. The graph keeps about 6 months: older
+   * messages are skipped (not learned, not charged) and older learning is removed nightly.
    */
   async pushThreads(threads: ConversationThread[]): Promise<{ queued: boolean; threads: number; messages: number }> {
     const res = await this.http.post<{ queued: boolean; threads: number; messages: number }>(

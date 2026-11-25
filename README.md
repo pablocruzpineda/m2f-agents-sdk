@@ -461,7 +461,9 @@ const f = await conv.analyze({
 // What people asked for that the agent's catalogue does not have. Each one is checked against the
 // closest catalogue records (a small model cost): catalogue.match is 'yes' | 'close' | 'no', with `why`.
 await conv.mentions({ entityType: 'Need', compareWith: 'shared', inCatalogue: false });
-// Threads from another channel or a CRM; a thread sent again costs only its new messages
+// Threads from another channel or a CRM; a thread sent again costs only its new messages.
+// Each conversation learned costs 2 credits (a new one starts after 12 hours of silence).
+// The graph keeps about 6 months; older messages are skipped and older learning is removed nightly.
 await conv.pushThreads([{ thread_id: 't1', contact: '+523312345678', messages: [{ role: 'contact', text: 'Hi', at: '2026-11-03T15:00:00Z' }] }]);
 await conv.forgetContact(['+523312345678']);
 ```

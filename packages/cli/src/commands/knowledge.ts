@@ -208,7 +208,7 @@ export function registerKnowledgeCommands(program: Command): void {
 
   knowledge
     .command('push-threads <file>')
-    .description('Add conversation threads from a JSON file ({"threads":[…]} or […]) to an agent\'s conversation graph (needs --agent)')
+    .description('Add conversation threads from a JSON file ({"threads":[…]} or […]) to an agent\'s conversation graph (needs --agent). Each conversation learned costs 2 credits (a new one starts after 12 hours of silence)')
     .option('--json', 'Output raw JSON')
     .action(async (file: string, opts: { json?: boolean }) => {
       try {

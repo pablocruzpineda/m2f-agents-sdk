@@ -86,7 +86,7 @@
     },
     {
       "name": "Knowledge",
-      "description": "GraphOS temporal knowledge graph: sources, ingestion, hybrid query and graph exploration. Scopes: knowledge:read / knowledge:write. Requires an OpenAI key on the account (BYOK) for ingestion and query. Agent graphs: add ?agentId=<one of your agents> to any of these routes to work in that agent's own graph instead of the shared one — create a source, upload files (recorded on the agent, which makes it read its own graph), sync, confirm columns, records, query, manual facts; deleting a source there removes it from the agent. GET /knowledge/graph/namespaces lists the agents that have one. Conversation graphs: an agent that learns from its conversations (or that you push threads to) has a separate graph of them — add ?agentId=<agent>&graph=conversations to query, analyze, mentions, graph and summary routes to read it. It is never mixed with documents, so one customer's words never reach another customer's answer."
+      "description": "GraphOS temporal knowledge graph: sources, ingestion, hybrid query and graph exploration. Scopes: knowledge:read / knowledge:write. Requires an OpenAI key on the account (BYOK) for ingestion and query. Agent graphs: add ?agentId=<one of your agents> to any of these routes to work in that agent's own graph instead of the shared one — create a source, upload files (recorded on the agent, which makes it read its own graph), sync, confirm columns, records, query, manual facts; deleting a source there removes it from the agent. GET /knowledge/graph/namespaces lists the agents that have one. Conversation graphs: an agent that learns from its conversations (or that you push threads to) has a separate graph of them; each conversation learned costs 2 credits (a new one starts after 12 hours of silence) — add ?agentId=<agent>&graph=conversations to query, analyze, mentions, graph and summary routes to read it. It is never mixed with documents, so one customer's words never reach another customer's answer."
     }
   ],
   "paths": {
@@ -25594,7 +25594,7 @@
         ],
         "summary": "Add conversation threads to an agent's conversation graph",
         "operationId": "pushConversationThreads",
-        "description": "Queued. A thread sent again costs only its new messages. Contacts are identified by phone, WhatsApp id (@s.whatsapp.net / @lid) or session id and stored only as a keyed hash; the contact's name, when given, labels them. Scope knowledge:write.",
+        "description": "Queued. A thread sent again costs only its new messages. Billing: the call costs the usual credit per request, and each conversation the graph learns costs 2 credits — a conversation is what a contact says until they go quiet for 12 hours (coming back later starts a new one). Charged within minutes of ingestion and shown as \"Learn: <agent>\" in the console's Dashboard → Costs. The graph keeps about 6 months (183 days): older messages are skipped (not learned, not charged) and what it learned from them is removed nightly, except facts a newer conversation repeated. Contacts are identified by phone, WhatsApp id (@s.whatsapp.net / @lid) or session id and stored only as a keyed hash; the contact's name, when given, labels them. Scope knowledge:write.",
         "parameters": [
           {
             "name": "agentId",
