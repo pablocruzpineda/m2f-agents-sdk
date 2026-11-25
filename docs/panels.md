@@ -193,6 +193,40 @@ Things to know:
 - Locations, stickers, reactions and quoted replies can be received but not
   sent yet.
 
+## Groups
+
+A number linked by QR can be in WhatsApp groups. Their messages reach your
+webhook like any other, with `message.contact.isGroup === true` — `contact` is
+then the group — plus two fields only group messages carry:
+
+- `message.participant`: who wrote it, `{ jid, lid, phone, name }`. WhatsApp
+  addresses group members by an **@lid**; `phone` is filled only when WhatsApp
+  gives it (most messages, not all), so recognise people by `lid` and learn
+  their phone when it shows up. On your own group messages (`fromMe`) it is the
+  number itself.
+- `message.mentions`: the ids the message @mentions (usually @lids). An
+  @mention of the device's own number carries its lid — `me.lid` below.
+
+The runtime's agent does not answer group messages; deciding what happens in
+a group is up to your panel.
+
+```ts
+const { me, groups } = await m2f.panels.listGroups(deviceId);
+// me.lid: what @mentions of this number look like
+// groups: [{ jid: '1203…@g.us', name, size, participants: [{ jid, lid, phone, admin }] }]
+
+await m2f.panels.sendGroupMessage(deviceId, groups[0].jid, 'Hola, lo estamos revisando 👋');
+// → { groupJid, messageId }
+```
+
+Things to know:
+
+- **QR numbers only**: the official Cloud API has no groups (409).
+- **Text only** for now.
+- The number must be a **member** of the group (404 otherwise).
+- Everyone in the group sees what you send; it is charged and rate-limited
+  like any other message from the device (20 per minute).
+
 ## Pausing the agent of a number
 
 In `agent` mode the agent keeps answering while your users write from the
@@ -215,7 +249,13 @@ PUT    /api/v1/panels/devices/{deviceId}/webhook    { "url": "https://…" }
 GET    /api/v1/panels/devices/{deviceId}/webhook
 DELETE /api/v1/panels/devices/{deviceId}/webhook
 POST   /api/v1/panels/devices/{deviceId}/messages   { "phoneNumber": "…", "message": "…" }
+GET    /api/v1/panels/devices/{deviceId}/groups
+POST   /api/v1/panels/devices/{deviceId}/groups/{groupJid}/messages   { "message": "…" }
 ```
 
-Schemas: `PanelSubscription`, `PanelEvent` and `PanelMessageSend` in
+The same operations are MCP tools for external MCP clients:
+`panels_subscribe`, `panels_get_subscription`, `panels_unsubscribe`,
+`panels_send_message`, `panels_list_groups` and `panels_send_group_message`.
+
+Schemas: `PanelSubscription`, `PanelEvent`, `PanelMessageSend`, `PanelGroupList` and `PanelGroupMessageSend` in
 [`openapi/v1.json`](../openapi/v1.json).

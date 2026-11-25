@@ -54,4 +54,31 @@ export function registerPanelCommands(program: Command): void {
         fail(error);
       }
     });
+
+  panels
+    .command('groups <deviceId>')
+    .description("List the WhatsApp groups of the device's number (QR numbers only), with their members")
+    .option('--json', 'Print the full answer, members included')
+    .action(async (deviceId: string, options: { json?: boolean }) => {
+      try {
+        const list = await getClient().panels.listGroups(deviceId);
+        if (options.json) return printJson(list);
+        console.log(`Number: ${list.me.phone ?? '?'}  lid: ${list.me.lid ?? '(not listed yet)'}`);
+        if (list.groups.length === 0) return console.log('This number is in no group.');
+        for (const group of list.groups) console.log(`${group.jid}  ${group.name}  (${group.size} members)`);
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  panels
+    .command('send-group <deviceId> <groupJid> <message>')
+    .description('Send a WhatsApp text into one of those groups (everyone in it sees it)')
+    .action(async (deviceId: string, groupJid: string, message: string) => {
+      try {
+        printJson(await getClient().panels.sendGroupMessage(deviceId, groupJid, message));
+      } catch (error) {
+        fail(error);
+      }
+    });
 }

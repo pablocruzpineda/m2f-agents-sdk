@@ -49,6 +49,26 @@ test('a refused send surfaces as M2FError with the server status', async () => {
   await assert.rejects(m2f.panels.sendMessage('dev1', { phoneNumber: '1', message: 'x' }), (e) => e instanceof M2FError && e.status === 409);
 });
 
+test('listGroups GETs the groups of the device and returns them as they come', async () => {
+  const list = { me: { jid: '5214426094235@s.whatsapp.net', phone: '5214426094235', lid: '111@lid' }, groups: [{ jid: '120363025246125486@g.us', name: 'Cliente A', size: 2, participants: [{ jid: '111@lid', lid: '111@lid', phone: '5214426094235', admin: null }] }] };
+  const { m2f, calls } = clientWith(() => ({ json: { status: 200, payload: list } }));
+  assert.deepEqual(await m2f.panels.listGroups('dev1'), list);
+  assert.deepEqual([calls[0].method, calls[0].url], ['GET', 'http://api.test/api/v1/panels/devices/dev1/groups']);
+});
+
+test('sendGroupMessage posts the text to the URL-encoded group id', async () => {
+  const { m2f, calls } = clientWith(() => ({ status: 201, json: { status: 201, payload: { groupJid: '120363025246125486@g.us', messageId: 'WAMSG1' } } }));
+  assert.deepEqual(await m2f.panels.sendGroupMessage('dev1', '120363025246125486@g.us', 'Hola'), { groupJid: '120363025246125486@g.us', messageId: 'WAMSG1' });
+  assert.deepEqual([calls[0].method, calls[0].url, calls[0].body], ['POST', 'http://api.test/api/v1/panels/devices/dev1/groups/120363025246125486%40g.us/messages', { message: 'Hola' }]);
+});
+
+test('a group the number is not in, or a Cloud API number, surfaces as M2FError', async () => {
+  const notMember = clientWith(() => ({ status: 404, json: { status: 404, message: 'This number is not a member of that group' } }));
+  await assert.rejects(notMember.m2f.panels.sendGroupMessage('dev1', '1@g.us', 'x'), (e) => e instanceof M2FError && e.status === 404);
+  const cloud = clientWith(() => ({ status: 409, json: { status: 409, message: 'Groups are only available on numbers linked by QR' } }));
+  await assert.rejects(cloud.m2f.panels.listGroups('dev1'), (e) => e instanceof M2FError && e.status === 409);
+});
+
 test('pausing and resuming an agent sets its status', async () => {
   const { m2f, calls } = clientWith(() => ({ json: { status: 200, payload: { agent: { id: 'ag1', name: 'Ventas', status: 'inactive' } } } }));
   await m2f.agents.pause('ag1');

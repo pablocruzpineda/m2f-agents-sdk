@@ -85,6 +85,13 @@ if (await verifyPanelWebhook({ secret, body, signature, timestamp })) {
 }
 ```
 
+WhatsApp groups (QR numbers, new in 0.8.9): group messages carry `participant` (who wrote it, by @lid) and `mentions`.
+
+```ts
+const { me, groups } = await m2f.panels.listGroups(deviceId); // me.lid = how @mentions of the number look
+await m2f.panels.sendGroupMessage(deviceId, groups[0].jid, 'Hola 👋');
+```
+
 Full guide: [docs/panels.md](https://github.com/pablocruzpineda/m2f-agents-sdk/blob/main/docs/panels.md).
 
 Requires Node 18+ (uses built-in `fetch`).

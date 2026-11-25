@@ -1497,8 +1497,55 @@ export interface PanelMessage {
   sharedContact?: { name: string | null; vcard: string | null };
   /** Id of the message this one replies to. */
   quotedMessageId?: string;
+  /**
+   * Group messages only (`contact.isGroup`): who wrote it — `contact` is the
+   * group. WhatsApp addresses group members by an @lid; `phone` is set only
+   * when WhatsApp gives it, so recognise people by `lid`. On our own group
+   * messages it is the number itself: that is how you learn its lid.
+   */
+  participant?: PanelParticipant;
+  /** Ids (usually @lid) the message @mentions — compare with `PanelGroupList.me.lid`. */
+  mentions?: string[];
   /** Unix seconds. */
   timestamp: number | null;
+}
+
+export interface PanelParticipant {
+  /** As WhatsApp addressed them: an @lid or a phone JID. */
+  jid: string;
+  lid: string | null;
+  /** Digits, when WhatsApp gave the phone. */
+  phone: string | null;
+  /** Profile name; null on our own messages. */
+  name: string | null;
+}
+
+/** A member as the group lists it. */
+export interface PanelGroupMember {
+  jid: string;
+  lid: string | null;
+  phone: string | null;
+  admin: 'admin' | 'superadmin' | null;
+}
+
+export interface PanelGroup {
+  /** Ends in @g.us. */
+  jid: string;
+  name: string;
+  size: number;
+  participants: PanelGroupMember[];
+}
+
+export interface PanelGroupList {
+  /** The device's own number; `lid` is what @mentions of it carry in groups (null until a group lists it). */
+  me: { jid: string | null; phone: string | null; lid: string | null };
+  groups: PanelGroup[];
+}
+
+export interface PanelGroupSendResult {
+  groupJid: string;
+  /** WhatsApp id of the sent message. */
+  messageId: string | null;
 }
 
 export type PanelMessageStatus = 'pending' | 'sent' | 'delivered' | 'read' | 'played' | 'failed' | 'deleted' | 'unknown';

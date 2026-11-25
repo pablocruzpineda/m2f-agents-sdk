@@ -1,5 +1,5 @@
 import type { HttpClient } from '../http.js';
-import type { PanelSendParams, PanelSendResult, PanelSubscription } from '../types.js';
+import type { PanelGroupList, PanelGroupSendResult, PanelSendParams, PanelSendResult, PanelSubscription } from '../types.js';
 
 /**
  * For external panels — a CRM, a shared inbox, a dashboard — working with a
@@ -42,6 +42,30 @@ export class PanelsResource {
   async sendMessage(deviceId: string, params: PanelSendParams): Promise<PanelSendResult> {
     const res = await this.http.post<unknown>(`/panels/devices/${deviceId}/messages`, params, { timeoutMs: 90_000 });
     return { messageType: params.messageType ?? 'text', payload: res.payload };
+  }
+
+  /**
+   * The WhatsApp groups the device's number belongs to, with their members,
+   * and the number itself (`me.lid` is what an @mention of it looks like).
+   * Numbers linked by QR only — the official Cloud API has no groups (409).
+   */
+  async listGroups(deviceId: string): Promise<PanelGroupList> {
+    const res = await this.http.get<PanelGroupList>(`/panels/devices/${deviceId}/groups`, { timeoutMs: 60_000 });
+    return res.payload!;
+  }
+
+  /**
+   * Send a text into a group the device's number belongs to (QR numbers only,
+   * text only, up to 20 messages a minute per device). Everyone in the group
+   * sees it; it is charged like any outgoing message.
+   */
+  async sendGroupMessage(deviceId: string, groupJid: string, message: string): Promise<PanelGroupSendResult> {
+    const res = await this.http.post<PanelGroupSendResult>(
+      `/panels/devices/${deviceId}/groups/${encodeURIComponent(groupJid)}/messages`,
+      { message },
+      { timeoutMs: 60_000 },
+    );
+    return res.payload!;
   }
 }
 
