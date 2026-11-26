@@ -1,5 +1,5 @@
 import type { HttpClient } from '../http.js';
-import type { PanelGroupList, PanelGroupSendResult, PanelSendParams, PanelSendResult, PanelSubscription } from '../types.js';
+import type { PanelGroupList, PanelGroupSendParams, PanelGroupSendResult, PanelGroupTypingResult, PanelSendParams, PanelSendResult, PanelSubscription } from '../types.js';
 
 /**
  * For external panels — a CRM, a shared inbox, a dashboard — working with a
@@ -55,15 +55,30 @@ export class PanelsResource {
   }
 
   /**
-   * Send a text into a group the device's number belongs to (QR numbers only,
-   * text only, up to 20 messages a minute per device). Everyone in the group
-   * sees it; it is charged like any outgoing message.
+   * Send a message into a group the device's number belongs to (QR numbers
+   * only, up to 20 messages a minute per device): a text (pass a string), or
+   * an image, video, document or audio by URL or base64 (pass the params).
+   * Everyone in the group sees it; it is charged like any outgoing message.
    */
-  async sendGroupMessage(deviceId: string, groupJid: string, message: string): Promise<PanelGroupSendResult> {
+  async sendGroupMessage(deviceId: string, groupJid: string, message: string | PanelGroupSendParams): Promise<PanelGroupSendResult> {
     const res = await this.http.post<PanelGroupSendResult>(
       `/panels/devices/${deviceId}/groups/${encodeURIComponent(groupJid)}/messages`,
-      { message },
+      typeof message === 'string' ? { message } : message,
       { timeoutMs: 60_000 },
+    );
+    return res.payload!;
+  }
+
+  /**
+   * Show "typing…" in a group as the device's number (QR numbers only) — while
+   * your agent prepares an answer — or stop it with `typing: false`. It lasts
+   * `seconds` (1–20, default 20): call again to keep it on. Not a message: not
+   * charged.
+   */
+  async setGroupTyping(deviceId: string, groupJid: string, typing: boolean, seconds?: number): Promise<PanelGroupTypingResult> {
+    const res = await this.http.post<PanelGroupTypingResult>(
+      `/panels/devices/${deviceId}/groups/${encodeURIComponent(groupJid)}/typing`,
+      seconds === undefined ? { typing } : { typing, seconds },
     );
     return res.payload!;
   }

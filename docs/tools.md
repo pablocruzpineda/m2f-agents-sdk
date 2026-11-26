@@ -28,6 +28,35 @@ m2f tools push ./fx_rates.py --description "Fetches EUR/USD rate"
 m2f tools push ./fx_rates.py --description "..." --tool-id <toolId>
 ```
 
+### Tips for the sandbox
+
+- Define helper functions **inside** a `main()` function and call `main()` at
+  the end: the sandbox runs the code with separate globals and locals, so
+  helpers defined at the top level cannot see each other.
+- Whatever the tool prints goes back to the agent. Print one JSON line.
+
+### Returning images
+
+A tool can return images — a chart, a report card, a branded picture. Print
+JSON with an `images` list:
+
+```python
+print(json.dumps({
+    "ok": True,
+    "images": [{"base64": "<PNG or JPEG as base64>", "mimetype": "image/png"}],
+}))
+```
+
+The images are attached to the agent's reply on every channel (WhatsApp, the
+CRM including WhatsApp groups, the shared link). The agent only sees a short
+`image_ref`, never the image data. Up to 4 images per call, 8 MB each; no
+storage or public URL is needed. If the tool was given an image made earlier
+in the conversation (by its `image_ref`) and returns its own, only the new one
+is sent.
+
+A ready-made public example: **Genera Reporte en Imagen** (`m2f tools list --public`)
+draws a branded report of figures from a "FICHA DE REPORTE" in the agent's prompt.
+
 ## Test code in the sandbox
 
 Requires the `tools:execute` scope.

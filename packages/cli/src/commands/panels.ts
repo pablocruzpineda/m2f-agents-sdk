@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import { getClient } from '../config';
 import { printJson, fail } from '../output';
+import { groupSendParams, type GroupSendOptions } from '../groupMedia';
 
 export function registerPanelCommands(program: Command): void {
   const panels = program
@@ -72,11 +73,31 @@ export function registerPanelCommands(program: Command): void {
     });
 
   panels
-    .command('send-group <deviceId> <groupJid> <message>')
-    .description('Send a WhatsApp text into one of those groups (everyone in it sees it)')
-    .action(async (deviceId: string, groupJid: string, message: string) => {
+    .command('send-group <deviceId> <groupJid> [message]')
+    .description('Send a WhatsApp message into one of those groups (everyone in it sees it): a text, or a file with its caption')
+    .option('--image <urlOrPath>', 'An image: public URL or local file')
+    .option('--video <urlOrPath>', 'A video: public URL or local file')
+    .option('--document <urlOrPath>', 'A document (PDF, Excel…): public URL or local file')
+    .option('--audio <urlOrPath>', 'A voice note: public URL or local file')
+    .option('--mime <type>', 'Mime type, when the extension does not tell it (e.g. image/png)')
+    .option('--file-name <name>', 'Name shown for a document')
+    .action(async (deviceId: string, groupJid: string, message: string | undefined, options: GroupSendOptions) => {
       try {
-        printJson(await getClient().panels.sendGroupMessage(deviceId, groupJid, message));
+        printJson(await getClient().panels.sendGroupMessage(deviceId, groupJid, groupSendParams(message, options)));
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  panels
+    .command('typing-group <deviceId> <groupJid>')
+    .description('Show "typing…" in a group as the number (up to 20 s; run again to keep it on), or stop it with --off')
+    .option('--off', 'Stop showing it')
+    .option('--seconds <n>', 'How long it shows, 1–20 (default 20)')
+    .action(async (deviceId: string, groupJid: string, options: { off?: boolean; seconds?: string }) => {
+      try {
+        const seconds = options.seconds === undefined ? undefined : Number(options.seconds);
+        printJson(await getClient().panels.setGroupTyping(deviceId, groupJid, !options.off, options.off ? undefined : seconds));
       } catch (error) {
         fail(error);
       }

@@ -62,6 +62,27 @@ test('sendGroupMessage posts the text to the URL-encoded group id', async () => 
   assert.deepEqual([calls[0].method, calls[0].url, calls[0].body], ['POST', 'http://api.test/api/v1/panels/devices/dev1/groups/120363025246125486%40g.us/messages', { message: 'Hola' }]);
 });
 
+test('sendGroupMessage posts media params as they are', async () => {
+  const { m2f, calls } = clientWith(() => ({ status: 201, json: { status: 201, payload: { groupJid: '1@g.us', messageId: 'WAMEDIA1' } } }));
+  const image = { messageType: 'image', mediaUrl: 'https://cdn.example.com/r.png', mimeType: 'image/png', message: 'Reporte' };
+  const audio = { messageType: 'audio', mediaData: 'T2dnUw==' };
+  assert.equal((await m2f.panels.sendGroupMessage('dev1', '1@g.us', image)).messageId, 'WAMEDIA1');
+  await m2f.panels.sendGroupMessage('dev1', '1@g.us', audio);
+  assert.deepEqual(calls.map((call) => call.body), [image, audio]);
+});
+
+test('setGroupTyping posts typing (and seconds when given) to the group', async () => {
+  const { m2f, calls } = clientWith(() => ({ status: 202, json: { status: 202, payload: { groupJid: '1@g.us', typing: true, seconds: 20 } } }));
+  assert.deepEqual(await m2f.panels.setGroupTyping('dev1', '1@g.us', true), { groupJid: '1@g.us', typing: true, seconds: 20 });
+  await m2f.panels.setGroupTyping('dev1', '1@g.us', true, 8);
+  await m2f.panels.setGroupTyping('dev1', '1@g.us', false);
+  assert.deepEqual(calls.map((call) => [call.method, call.url, call.body]), [
+    ['POST', 'http://api.test/api/v1/panels/devices/dev1/groups/1%40g.us/typing', { typing: true }],
+    ['POST', 'http://api.test/api/v1/panels/devices/dev1/groups/1%40g.us/typing', { typing: true, seconds: 8 }],
+    ['POST', 'http://api.test/api/v1/panels/devices/dev1/groups/1%40g.us/typing', { typing: false }],
+  ]);
+});
+
 test('a group the number is not in, or a Cloud API number, surfaces as M2FError', async () => {
   const notMember = clientWith(() => ({ status: 404, json: { status: 404, message: 'This number is not a member of that group' } }));
   await assert.rejects(notMember.m2f.panels.sendGroupMessage('dev1', '1@g.us', 'x'), (e) => e instanceof M2FError && e.status === 404);

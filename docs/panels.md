@@ -217,15 +217,31 @@ const { me, groups } = await m2f.panels.listGroups(deviceId);
 
 await m2f.panels.sendGroupMessage(deviceId, groups[0].jid, 'Hola, lo estamos revisando 👋');
 // → { groupJid, messageId }
+
+// Files (0.8.11): image, video, document or audio — by public URL or base64,
+// the same fields as sendMessage. `message` is the caption.
+await m2f.panels.sendGroupMessage(deviceId, groups[0].jid, {
+  messageType: 'image',
+  mediaUrl: 'https://cdn.example.com/report.png',
+  mimeType: 'image/png',
+  message: 'Reporte semanal',
+});
+await m2f.panels.sendGroupMessage(deviceId, groups[0].jid, { messageType: 'audio', mediaData: base64Ogg });
+
+// "typing…" while your agent prepares an answer (0.8.11): up to 20 s, call again to keep it on.
+await m2f.panels.setGroupTyping(deviceId, groups[0].jid, true);
+await m2f.panels.setGroupTyping(deviceId, groups[0].jid, false); // stop (a message you send also clears it)
 ```
 
 Things to know:
 
 - **QR numbers only**: the official Cloud API has no groups (409).
-- **Text only** for now.
+- **Text, image, video, document and audio.** Media needs `mediaUrl` or
+  `mediaData`, and `mimeType` except for audio (sent as a voice note).
 - The number must be a **member** of the group (404 otherwise).
 - Everyone in the group sees what you send; it is charged and rate-limited
   like any other message from the device (20 per minute).
+- "Typing…" is not a message: it is not charged (up to 60 updates a minute per device).
 
 ## Pausing the agent of a number
 

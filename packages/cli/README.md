@@ -45,6 +45,11 @@ m2f panels unsubscribe <deviceId>
 # New in 0.8.9 — WhatsApp groups (QR numbers)
 m2f panels groups <deviceId>                         # groups, sizes, and the number's lid
 m2f panels send-group <deviceId> 1203…@g.us "Hola 👋"
+# 0.8.11 — files: URL or local file; the message is the caption
+m2f panels send-group <deviceId> 1203…@g.us "Reporte" --image https://…/r.png
+m2f panels send-group <deviceId> 1203…@g.us --document ./Cotizacion.pdf
+m2f panels send-group <deviceId> 1203…@g.us --audio ./nota.ogg
+m2f panels typing-group <deviceId> 1203…@g.us        # "typing…" for 20 s; --off to stop
 ```
 
 `analyze`, `artifacts report` and `agents test` run an LLM on your own key and cost tokens; `agents test` also runs the agent's connected apps for real. `voice call` places a real phone call (credits + Twilio minutes). The others only read.

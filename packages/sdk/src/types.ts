@@ -1542,6 +1542,29 @@ export interface PanelGroupList {
   groups: PanelGroup[];
 }
 
+/** A message for a group: a text, or an image, video, document or audio (same fields as PanelSendParams). */
+export interface PanelGroupSendParams {
+  /** Default 'text'. */
+  messageType?: 'text' | 'image' | 'video' | 'document' | 'audio';
+  /** The text; for image, video and document, an optional caption. */
+  message?: string;
+  /** Public http(s) URL of the file. */
+  mediaUrl?: string;
+  /** The file as base64 (alternative to mediaUrl). */
+  mediaData?: string;
+  /** Required for image, video and document (e.g. "image/png", "application/pdf"). */
+  mimeType?: string;
+  /** Shown for documents; taken from the URL, else the mime type, when omitted. */
+  fileName?: string;
+}
+
+export interface PanelGroupTypingResult {
+  groupJid: string;
+  typing: boolean;
+  /** How long it shows; 0 when stopped. */
+  seconds: number;
+}
+
 export interface PanelGroupSendResult {
   groupJid: string;
   /** WhatsApp id of the sent message. */

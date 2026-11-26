@@ -172,7 +172,7 @@ m2f crews execution <crewId> <executionId>
 m2f devices list [--available] [--json]
 m2f devices get|create|delete
 m2f panels subscribe <deviceId> <url> | show | unsubscribe | send <deviceId> <phone> <message>
-m2f panels groups <deviceId> [--json] | send-group <deviceId> <groupJid> <message>
+m2f panels groups <deviceId> [--json] | send-group <deviceId> <groupJid> [message] [--image|--video|--document|--audio <urlOrPath>] [--mime <type>] | typing-group <deviceId> <groupJid> [--off] [--seconds <n>]
 
 m2f tools list [--public] [--json]
 m2f tools push <file.py> --description <text> [--name <name>] [--tool-id <id>]

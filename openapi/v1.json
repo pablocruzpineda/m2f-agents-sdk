@@ -21944,9 +21944,9 @@
         "tags": [
           "Panels"
         ],
-        "summary": "Send a text into a WhatsApp group",
+        "summary": "Send a message into a WhatsApp group",
         "operationId": "sendPanelGroupMessage",
-        "description": "Sends a text into a group the device's number belongs to (QR numbers only; text only). Everyone in the group sees it. Charged like any other outgoing message; up to 20 messages a minute per device (shared with no other route).",
+        "description": "Sends a text, image, video, document or audio into a group the device's number belongs to (QR numbers only). Media goes by public URL (`mediaUrl`) or base64 (`mediaData`), the same fields as POST …/messages; `message` is the text, or the caption of an image, video or document. Everyone in the group sees it. Charged like any other outgoing message; up to 20 messages a minute per device (shared with no other route).",
         "parameters": [
           {
             "name": "deviceId",
@@ -22001,7 +22001,7 @@
             }
           },
           "400": {
-            "description": "Not a group id, or no text",
+            "description": "Not a group id, no text, or a media message without its file or mime type",
             "content": {
               "application/json": {
                 "schema": {
@@ -22136,6 +22136,184 @@
         }
       }
     },
+    "/panels/devices/{deviceId}/groups/{groupJid}/typing": {
+      "post": {
+        "tags": [
+          "Panels"
+        ],
+        "summary": "Show or stop \"typing…\" in a WhatsApp group",
+        "operationId": "setPanelGroupTyping",
+        "description": "Shows \"typing…\" in a group as the device's number (QR numbers only) — what a panel does while its agent prepares an answer — or stops it. It lasts `seconds` (up to 20); call again to keep it on. Answers at once (202): WhatsApp shows it in the background. Not a message: not logged, not charged. Up to 60 calls a minute per device.",
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Device id"
+          },
+          {
+            "name": "groupJid",
+            "in": "path",
+            "required": true,
+            "description": "Group id ending in @g.us (URL-encoded), from GET …/groups",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelGroupTyping"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "payload": {
+                      "$ref": "#/components/schemas/PanelGroupTypingResult"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a group id, or typing/seconds invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key lacks the required scope (or IP not whitelisted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Device not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not a QR number, or not connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many typing updates from this device (60 a minute), or the API key's rate limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/tools": {
       "get": {
         "tags": [
@@ -22239,6 +22417,7 @@
         ],
         "summary": "Create a custom Python tool",
         "operationId": "createTool",
+        "description": "A custom tool is Python run in Mind2Flow's sandbox; what it prints goes back to the agent. To return images, print JSON with `images`: [{\"base64\": \"<PNG/JPEG base64>\", \"mimetype\": \"image/png\"}] — they are attached to the agent's reply on every channel and the agent only sees a short image_ref (up to 4 images per call, 8 MB each). Define helper functions inside a main() function and call it at the end: the sandbox runs the code with separate globals and locals.",
         "requestBody": {
           "required": true,
           "content": {
@@ -34945,13 +35124,74 @@
       },
       "PanelGroupMessageSend": {
         "type": "object",
-        "required": [
-          "message"
-        ],
+        "description": "A text needs `message`. An image, video or document needs `mediaUrl` or `mediaData` and `mimeType`; an audio needs `mediaUrl` or `mediaData`.",
         "properties": {
+          "messageType": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image",
+              "video",
+              "document",
+              "audio"
+            ],
+            "default": "text"
+          },
           "message": {
             "type": "string",
-            "maxLength": 4096
+            "maxLength": 4096,
+            "description": "The text; for image, video and document, an optional caption"
+          },
+          "mediaUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Public http(s) URL of the file"
+          },
+          "mediaData": {
+            "type": "string",
+            "description": "The file as base64, instead of mediaUrl"
+          },
+          "mimeType": {
+            "type": "string",
+            "description": "Required for image, video and document (e.g. image/png, application/pdf)"
+          },
+          "fileName": {
+            "type": "string",
+            "description": "Shown for documents; taken from the URL, else the mime type, when omitted"
+          }
+        }
+      },
+      "PanelGroupTyping": {
+        "type": "object",
+        "required": [
+          "typing"
+        ],
+        "properties": {
+          "typing": {
+            "type": "boolean",
+            "description": "true shows \"typing…\", false stops it"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 20,
+            "description": "How long it shows"
+          }
+        }
+      },
+      "PanelGroupTypingResult": {
+        "type": "object",
+        "properties": {
+          "groupJid": {
+            "type": "string"
+          },
+          "typing": {
+            "type": "boolean"
+          },
+          "seconds": {
+            "type": "integer",
+            "description": "0 when stopped"
           }
         }
       },

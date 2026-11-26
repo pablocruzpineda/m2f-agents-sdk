@@ -90,6 +90,9 @@ WhatsApp groups (QR numbers, new in 0.8.9): group messages carry `participant` (
 ```ts
 const { me, groups } = await m2f.panels.listGroups(deviceId); // me.lid = how @mentions of the number look
 await m2f.panels.sendGroupMessage(deviceId, groups[0].jid, 'Hola 👋');
+// 0.8.11: files too — image, video, document or audio, by URL or base64
+await m2f.panels.sendGroupMessage(deviceId, groups[0].jid, { messageType: 'image', mediaUrl: 'https://…/r.png', mimeType: 'image/png', message: 'Reporte' });
+await m2f.panels.setGroupTyping(deviceId, groups[0].jid, true); // "typing…" while your agent works
 ```
 
 Full guide: [docs/panels.md](https://github.com/pablocruzpineda/m2f-agents-sdk/blob/main/docs/panels.md).
