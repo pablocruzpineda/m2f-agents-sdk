@@ -22495,7 +22495,7 @@
             }
           },
           "403": {
-            "description": "API key lacks the required scope (or IP not whitelisted)",
+            "description": "isPublic: true by someone who is not a platform administrator",
             "content": {
               "application/json": {
                 "schema": {
@@ -22965,6 +22965,7 @@
             }
           }
         },
+        "description": "Only the owner can update a tool, and only its name, description, code, examples, category, tags and isPublic (other fields are ignored). Making it public is for platform administrators only.",
         "responses": {
           "200": {
             "description": "Updated tool",
@@ -23013,7 +23014,7 @@
             }
           },
           "403": {
-            "description": "API key lacks the required scope (or IP not whitelisted)",
+            "description": "isPublic: true by someone who is not a platform administrator",
             "content": {
               "application/json": {
                 "schema": {
@@ -35544,7 +35545,8 @@
           },
           "isPublic": {
             "type": "boolean",
-            "default": false
+            "default": false,
+            "description": "Make the tool public (every account can discover and use it). Platform administrators only: anyone else gets 403."
           }
         }
       },

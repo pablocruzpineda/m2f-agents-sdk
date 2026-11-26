@@ -16,7 +16,7 @@ data = json.load(urllib.request.urlopen('https://api.exchangerate.host/latest?ba
 print(json.dumps({'eur_usd': data['rates']['USD']}))
 `,
   examples: ['What is the euro worth right now?'],
-  isPublic: false,
+  isPublic: false, // only platform administrators can publish a tool (403 otherwise)
 });
 ```
 

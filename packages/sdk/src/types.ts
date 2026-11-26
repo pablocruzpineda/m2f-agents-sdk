@@ -348,6 +348,7 @@ export interface CustomToolCreateParams {
   examples?: string[];
   category?: string;
   tags?: string[];
+  /** Public: every account can discover and use it. Platform administrators only (403 otherwise). */
   isPublic?: boolean;
 }
 
