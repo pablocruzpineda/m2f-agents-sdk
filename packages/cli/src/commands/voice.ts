@@ -298,7 +298,7 @@ export function registerVoiceCommands(program: Command): void {
     .option('--available', 'Search numbers to buy')
     .option('--country <iso>', 'With --available: MX, US, ES…')
     .option('--type <type>', 'local | mobile | tollFree')
-    .option('--area-code <code>', 'Area code')
+    .option('--area-code <code>', 'Area code (in Mexico the lada, e.g. 33)')
     .option('--contains <digits>', 'Digits the number contains')
     .option('--json', 'Output raw JSON')
     .action(async (opts: { available?: boolean; country?: string; type?: 'local' | 'mobile' | 'tollFree'; areaCode?: string; contains?: string; json?: boolean }) => {
@@ -318,7 +318,7 @@ export function registerVoiceCommands(program: Command): void {
 
   voice
     .command('buy <phoneNumber>')
-    .description('Buy a number in your Twilio (charged monthly by Twilio)')
+    .description('Buy a number in your Twilio (charged monthly by Twilio). A managed line buys US/CA, or Mexico only in its numberAreas (see `voice managed show`)')
     .option('--agent <agentId>', 'Put this agent on it')
     .option('--yes', 'Confirm the purchase')
     .action(async (phoneNumber: string, opts: { agent?: string; yes?: boolean }) => {

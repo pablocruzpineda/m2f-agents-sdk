@@ -150,7 +150,10 @@ export class VoiceResource {
     return (await this.http.get<AvailableNumber[]>('/voice/numbers/available', { query })).payload ?? [];
   }
 
-  /** Buy a number (Twilio charges it monthly), optionally putting an agent on it. */
+  /**
+   * Buy a number (Twilio charges it monthly), optionally putting an agent on it.
+   * On a managed line: US/CA, or regulated numbers (e.g. Mexico) only in `managedLine().line.numberAreas`; extra numbers are charged.
+   */
   async buyNumber(params: { phoneNumber: string; agentId?: string } & Confirmed): Promise<Record<string, unknown>> {
     return (await this.http.post<Record<string, unknown>>('/voice/numbers/purchase', params)).payload!;
   }

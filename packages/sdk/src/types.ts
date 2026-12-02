@@ -1800,8 +1800,15 @@ export type ManagedLineOffer = Record<string, unknown> & {
   eligible: boolean;
   reason: string;
   plans: Array<{ id: 'basic' | 'pro'; name: string; price: number; minutes: number; numbers: number }>;
-  line: Record<string, unknown> | null;
+  /** `numberAreas`: where the line has approved paperwork and so can buy regulated numbers, e.g. [{ country: 'MX', areaCode: '33' }]. */
+  line: (Record<string, unknown> & { numberAreas?: ManagedNumberArea[] }) | null;
 };
+
+/** A country and area code a managed line has approved paperwork for (e.g. Mexico 33, Guadalajara). */
+export interface ManagedNumberArea {
+  country: string;
+  areaCode: string;
+}
 
 // ---------------------------------------------------------------------------
 // Linking WhatsApp (QR / pairing code) and the Meta Cloud API

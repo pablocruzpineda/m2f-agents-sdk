@@ -31078,7 +31078,7 @@
             "name": "areaCode",
             "in": "query",
             "required": false,
-            "description": "Area code",
+            "description": "Area code (in Mexico the lada, e.g. 33 for Guadalajara)",
             "schema": {
               "type": "string"
             }
@@ -31179,6 +31179,7 @@
           "Voice"
         ],
         "summary": "Buy a number in the account's Twilio (charged monthly by Twilio)",
+        "description": "On a line managed by Mind2Flow: US and Canada numbers, plus regulated numbers (e.g. Mexico) only in the areas listed in GET /voice/managed → line.numberAreas (the tenant's own approved paperwork). Beyond the plan's numbers, each is charged as an extra number.",
         "operationId": "purchaseNumber",
         "requestBody": {
           "required": true,
@@ -31315,6 +31316,7 @@
           "Voice"
         ],
         "summary": "The line Mind2Flow manages: plans, eligibility, current plan and usage",
+        "description": "line.numberAreas lists the countries and area codes ({ country, areaCode }) where the line has approved paperwork and so can buy regulated numbers, e.g. [{ \"country\": \"MX\", \"areaCode\": \"33\" }].",
         "operationId": "getManagedLine",
         "responses": {
           "200": {
