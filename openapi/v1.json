@@ -8837,7 +8837,10 @@
                 "type": "object",
                 "properties": {
                   "baseRate": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "description": "Price per request in USD, greater than 0 (e.g. 0.040). An invalid price is refused with 400."
                   },
                   "requestCost": {
                     "type": "number"
