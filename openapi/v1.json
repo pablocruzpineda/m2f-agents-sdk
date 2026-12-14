@@ -14368,7 +14368,7 @@
         ],
         "summary": "Connected apps, and whether the wiring works",
         "operationId": "getAgentIntegrations",
-        "description": "The Composio toolkits the agent is configured to use, the account pinned per app, how many actions are selected, the account's live connections, and `issues` — where configuration and reality disagree (pinned to an account that no longer exists, connected but not ACTIVE, apps with no actions selected). When Composio cannot be reached, `connections` is null and `notes` says the check did not run. That is not the same as \"disconnected\". `issues` holds real problems only.",
+        "description": "The Composio toolkits the agent is configured to use, the account pinned per app, how many actions are selected, the account's live connections, and `issues` — where configuration and reality disagree (pinned to an account that no longer exists, connected but not ACTIVE, apps with no actions selected), an MCP server the runtime cannot connect to, and each tool (custom Python tool, image generation, MCP tool, app action) whose latest call failed, with its error. When Composio cannot be reached, `connections` is null and `notes` says the check did not run. That is not the same as \"disconnected\". `issues` holds real problems only.",
         "parameters": [
           {
             "name": "agentId",
