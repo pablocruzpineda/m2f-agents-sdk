@@ -74,7 +74,11 @@ export class TenantResource {
 
   // Branding and domain
   branding() { return this.get('/branding'); }
-  /** Logos as data URIs (logoLight / logoDark) or public URLs to download (logoLightUrl / logoDarkUrl); 800 KB. */
+  /**
+   * Logos as data URIs (logoLight / logoDark) or public URLs to download (logoLightUrl / logoDarkUrl); 800 KB.
+   * `appIcon` (or `appIconUrl`) is the icon a shared agent link installs with on a phone or desktop:
+   * a 512×512 PNG, square, solid background, logo inside the central 80%. `null` removes it.
+   */
   updateBranding(params: Json) { return this.send('PUT', '/branding', params); }
   resetBranding(confirm: Confirmed) { return this.send('DELETE', '/branding', confirm); }
   domain() { return this.get('/domain'); }

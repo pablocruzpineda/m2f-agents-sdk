@@ -32,3 +32,20 @@ test('tenant calls hit /tenant routes with the bodies the API expects', async ()
     ['POST', '/tenant/admin/tenants/t1/credits', { operation: 'add', credits: 100, confirm: true }],
   ]);
 });
+
+test('updateBranding sends the app icon as given, and null to remove it', async () => {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push([init.method, url.replace('http://api.test/api/v1', ''), JSON.parse(init.body)]);
+    return new Response(JSON.stringify({ status: 200, payload: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const m2f = new M2FClient({ apiKey: 'rest_test', baseUrl: 'http://api.test/api/v1', fetch });
+  await m2f.tenant.updateBranding({ appIcon: 'data:image/png;base64,AAA' });
+  await m2f.tenant.updateBranding({ appIconUrl: 'https://cdn.example/icon.png' });
+  await m2f.tenant.updateBranding({ appIcon: null });
+  assert.deepEqual(calls, [
+    ['PUT', '/tenant/branding', { appIcon: 'data:image/png;base64,AAA' }],
+    ['PUT', '/tenant/branding', { appIconUrl: 'https://cdn.example/icon.png' }],
+    ['PUT', '/tenant/branding', { appIcon: null }],
+  ]);
+});

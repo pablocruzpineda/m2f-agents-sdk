@@ -110,9 +110,10 @@ export function registerTenantCommands(program: Command): void {
   const branding = tenant.command('branding').description('White-label branding');
   branding.command('show').action(run(() => c().branding()));
   branding.command('set').option('--logo-light <file|url|dataUri>').option('--logo-dark <file|url|dataUri>').option('--primary <#hex>').option('--secondary <#hex>').option('--name <platformName>').option('--support-email <email>')
-    .action(async (o: { logoLight?: string; logoDark?: string; primary?: string; secondary?: string; name?: string; supportEmail?: string }) => run(() => {
+    .option('--app-icon <file|url|dataUri>', 'Icon a shared agent link installs with: a 512x512 PNG')
+    .action(async (o: { logoLight?: string; logoDark?: string; primary?: string; secondary?: string; name?: string; supportEmail?: string; appIcon?: string }) => run(() => {
       const body: Json = {};
-      for (const [flag, field] of [[o.logoLight, 'logoLight'], [o.logoDark, 'logoDark']] as const) {
+      for (const [flag, field] of [[o.logoLight, 'logoLight'], [o.logoDark, 'logoDark'], [o.appIcon, 'appIcon']] as const) {
         if (!flag) continue;
         const v = logoValue(flag);
         if (v.url) body[`${field}Url`] = v.url; else body[field] = v.value;
