@@ -37,6 +37,9 @@ m2f tasks create --agent-id <id> --name "Daily digest" \
   --message "Compile and send the daily news digest."
 
 m2f tasks list --agent-id <id>
+m2f tasks get <taskId>
+m2f tasks update <taskId> --cron "0 9 * * 1" --timezone America/Mexico_City
+m2f tasks update <taskId> --disable
 m2f tasks toggle <taskId>
 m2f tasks run <taskId>
 m2f tasks executions <taskId>

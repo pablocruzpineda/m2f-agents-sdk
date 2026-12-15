@@ -34411,7 +34411,8 @@
             "type": "object"
           },
           "toolsConfig": {
-            "type": "object"
+            "type": "object",
+            "description": "Tools and knowledge. MCP servers go in mcp.servers: [{ name, configType: \"json\", jsonConfig, conversationContext? }]. conversationContext: true makes the platform fill, in every tool of that server, the parameters it declares with these names: m2f_contact (the WhatsApp phone, the caller's number on voice, the session id on shared link and API), m2f_contact_name, m2f_channel (whatsapp | shared_link | api | voice), m2f_conversation_id, m2f_message_id, m2f_agent_id, m2f_owner_id, m2f_device_id, m2f_test (true on test runs, reviews and audits). The model never sees or writes them."
           }
         }
       },
@@ -34448,7 +34449,8 @@
             "type": "integer"
           },
           "toolsConfig": {
-            "type": "object"
+            "type": "object",
+            "description": "Tools and knowledge. MCP servers go in mcp.servers: [{ name, configType: \"json\", jsonConfig, conversationContext? }]. conversationContext: true makes the platform fill, in every tool of that server, the parameters it declares with these names: m2f_contact (the WhatsApp phone, the caller's number on voice, the session id on shared link and API), m2f_contact_name, m2f_channel (whatsapp | shared_link | api | voice), m2f_conversation_id, m2f_message_id, m2f_agent_id, m2f_owner_id, m2f_device_id, m2f_test (true on test runs, reviews and audits). The model never sees or writes them."
           },
           "inputConfig": {
             "type": "object"

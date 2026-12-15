@@ -5,6 +5,7 @@ import path from 'path';
 import { spawn } from 'child_process';
 import { getClient } from '../config';
 import { printTable, printJson, fail } from '../output';
+import { buildUpdate, readFrom } from '../updates';
 
 /** Write a data:image/…;base64 URL to a file. */
 export function saveDataUrl(dataUrl: string, file: string): void {
@@ -67,6 +68,23 @@ export function registerDeviceCommands(program: Command): void {
       try {
         const device = await getClient().devices.create({ name: opts.name, type: opts.type });
         console.log(`Device created: ${device.id}`);
+        printJson(device);
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  devices
+    .command('update <deviceId>')
+    .description('Rename a device, or change any field with --from')
+    .option('--name <name>', 'Device name')
+    .option('--from <file>', 'JSON file with the fields to change (flags win over it)')
+    .option('--json', 'Output raw JSON')
+    .action(async (deviceId: string, opts: { name?: string; from?: string; json?: boolean }) => {
+      try {
+        const device = await getClient().devices.update(deviceId, buildUpdate(readFrom(opts.from), { name: opts.name }));
+        if (opts.json) return printJson(device);
+        console.log(`Device ${device.id} updated.`);
         printJson(device);
       } catch (error) {
         fail(error);

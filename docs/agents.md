@@ -20,7 +20,7 @@ await m2f.agents.update(id, { systemPrompt: 'New prompt' });
 await m2f.agents.delete(id);
 ```
 
-CLI equivalents: `m2f agents list | get | create | delete`.
+CLI equivalents: `m2f agents list | get | create | update | delete`. `m2f agents update <agentId> --from changes.json` sends any field (e.g. `toolsConfig`); flags such as `--name`, `--system-prompt @file.txt` or `--status inactive` win over the file.
 
 ## Executing an agent
 

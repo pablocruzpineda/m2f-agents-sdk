@@ -1,6 +1,6 @@
 {
   "name": "@mind2flow/cli",
-  "version": "0.8.13",
+  "version": "0.8.14",
   "description": "Command-line interface for the Mind2Flow AI agents platform",
   "keywords": [
     "ai",

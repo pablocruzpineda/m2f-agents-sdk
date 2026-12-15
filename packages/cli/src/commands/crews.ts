@@ -3,6 +3,7 @@ import fs from 'fs';
 import type { CrewBlueprint, CrewRunResult } from '@mind2flow/agents-sdk';
 import { getClient } from '../config';
 import { printTable, printJson, fail } from '../output';
+import { buildUpdate, readFrom } from '../updates';
 
 /** A run's answer for people: the final output, each step, and whom an orchestrator asked. */
 function printRun(result: CrewRunResult): void {
@@ -127,6 +128,48 @@ export function registerCrewCommands(program: Command): void {
         const crew = await crews.createTeam(params);
         console.log(`Crew created: ${crew.id}`);
         if (typeof crew.inputWebhookUrl === 'string') console.log(`Input webhook (public, POST): ${crew.inputWebhookUrl}`);
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  crews
+    .command('update <crewId>')
+    .description('Change a crew\'s name or description, or any field with --from (its workflow: use `crews blueprint --crew`)')
+    .option('--name <name>', 'Crew name')
+    .option('--description <text>', 'Description')
+    .option('--from <file>', 'JSON file with the fields to change (flags win over it)')
+    .option('--json', 'Output raw JSON')
+    .action(async (crewId: string, opts: { name?: string; description?: string; from?: string; json?: boolean }) => {
+      try {
+        const crew = await getClient().crews.update(crewId, buildUpdate(readFrom(opts.from), { name: opts.name, description: opts.description }));
+        if (opts.json) return printJson(crew);
+        console.log(`Crew ${crew.id} updated.`);
+        printJson(crew);
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  crews
+    .command('assign-device <crewId> <deviceId>')
+    .description('Answer a WhatsApp device with this crew')
+    .action(async (crewId: string, deviceId: string) => {
+      try {
+        await getClient().crews.assignDevice(crewId, deviceId);
+        console.log(`Device ${deviceId} assigned to crew ${crewId}.`);
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  crews
+    .command('unassign-device <crewId> <deviceId>')
+    .description('Stop answering a WhatsApp device with this crew')
+    .action(async (crewId: string, deviceId: string) => {
+      try {
+        await getClient().crews.unassignDevice(crewId, deviceId);
+        console.log(`Device ${deviceId} unassigned from crew ${crewId}.`);
       } catch (error) {
         fail(error);
       }

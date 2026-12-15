@@ -165,6 +165,8 @@ m2f crews create-team --name Concierge --lead <id> --member <id> <id> --task "He
 m2f crews run <crewId> --input "The AC in 204 is not cooling"   # steps, delegations, answer
 m2f crews run <crewId> --input "..." --json      # raw execution
 m2f crews executions <crewId>
+m2f crews update <crewId> --name "Concierge" --description "Front desk"
+m2f crews assign-device <crewId> <deviceId>     # and unassign-device
 m2f crews execution <crewId> <executionId>
 ```
 

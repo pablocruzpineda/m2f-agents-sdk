@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import { getClient } from '../config';
 import { printTable, printJson, fail } from '../output';
+import { buildUpdate, enabledFlag, numberFlag, readFrom } from '../updates';
 
 export function registerTaskCommands(program: Command): void {
   const tasks = program.command('tasks').description('Manage agent scheduled tasks');
@@ -66,6 +67,57 @@ export function registerTaskCommands(program: Command): void {
           timezone: opts.timezone,
         });
         console.log(`Scheduled task created: ${task.id}`);
+        printJson(task);
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  tasks
+    .command('get <taskId>')
+    .description('Show a scheduled task')
+    .action(async (taskId: string) => {
+      try {
+        printJson(await getClient().scheduledTasks.get(taskId));
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  tasks
+    .command('update <taskId>')
+    .description('Change a scheduled task: the flags below, or any field with --from')
+    .option('--name <name>', 'Task name')
+    .option('--description <text>', 'Description')
+    .option('--message <text>', 'Message sent to the agent on each run')
+    .option('--cron <expression>', 'Cron expression (schedule type: cron)')
+    .option('--interval <ms>', 'Interval in milliseconds (schedule type: interval)')
+    .option('--at <iso>', 'One-shot run time, ISO 8601 (schedule type: once)')
+    .option('--timezone <tz>', 'IANA timezone for cron schedules')
+    .option('--enable', 'Turn the task on')
+    .option('--disable', 'Turn the task off')
+    .option('--from <file>', 'JSON file with the fields to change (flags win over it)')
+    .action(async (taskId: string, opts: {
+      name?: string; description?: string; message?: string; cron?: string; interval?: string; at?: string;
+      timezone?: string; enable?: boolean; disable?: boolean; from?: string;
+    }) => {
+      try {
+        if ([opts.cron, opts.interval, opts.at].filter((v) => v !== undefined).length > 1) {
+          throw new Error('Pass only one of --cron, --interval or --at');
+        }
+        const scheduleType = opts.cron ? 'cron' : opts.interval ? 'interval' : opts.at ? 'once' : undefined;
+        const task = await getClient().scheduledTasks.update(taskId, buildUpdate(readFrom(opts.from), {
+          name: opts.name,
+          description: opts.description,
+          message: opts.message,
+          scheduleType,
+          cronExpression: opts.cron,
+          intervalMs: numberFlag(opts.interval, '--interval'),
+          runAt: opts.at,
+          timezone: opts.timezone,
+          enabled: enabledFlag(opts.enable, opts.disable),
+        }));
+        console.log(`Scheduled task ${task.id} updated.`);
         printJson(task);
       } catch (error) {
         fail(error);

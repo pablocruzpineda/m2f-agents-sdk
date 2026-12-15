@@ -89,6 +89,18 @@ export function registerArtifactCommands(program: Command): void {
     });
 
   art
+    .command('rename <id> <title>')
+    .description('Rename an artifact')
+    .option('--json', 'Output raw JSON')
+    .action(async (id: string, title: string, opts: { json?: boolean }) => {
+      try {
+        const a = await getClient().artifacts.rename(id, title);
+        if (opts.json) return printJson(a);
+        console.log(`Artifact ${a.id} renamed to "${a.title}".`);
+      } catch (error) { fail(error); }
+    });
+
+  art
     .command('report <agentId>')
     .description("An agent's operation report (default: last calendar month). Runs an LLM on your key")
     .option('--from <date>', 'Start, YYYY-MM-DD')

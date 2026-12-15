@@ -9,6 +9,7 @@ npm install -g @mind2flow/cli
 m2f login
 m2f agents list
 m2f agents run <agentId> --input "Hello!"
+m2f agents update <agentId> --from changes.json     # any field, e.g. toolsConfig; flags win
 m2f tools push ./tool.py --description "What it does"
 m2f tasks create --agent-id <id> --name daily --cron "0 8 * * *" --message "Go!"
 m2f knowledge query "What changed in our prices this year?"

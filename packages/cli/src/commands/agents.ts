@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { getClient } from '../config';
 import { printTable, printJson, printAgentBreakdown, fail } from '../output';
+import { buildUpdate, numberFlag, readFrom, textOrFile } from '../updates';
 import { parseList, parsePin } from './apps';
 
 export function registerAgentCommands(program: Command): void {
@@ -68,6 +69,44 @@ export function registerAgentCommands(program: Command): void {
           modelProvider: opts.modelProvider ?? (params.modelProvider as string | undefined),
         });
         console.log(`Agent created: ${agent.id}`);
+        printJson(agent);
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  agents
+    .command('update <agentId>')
+    .description('Change an agent: the flags below, or any field with --from (e.g. toolsConfig with an MCP server\'s conversationContext)')
+    .option('--name <name>', 'Agent name')
+    .option('--description <text>', 'Description')
+    .option('--system-prompt <text>', 'System prompt (or @file.txt to read from a file)')
+    .option('--model-provider <provider>', 'LLM provider (e.g. openai, anthropic)')
+    .option('--temperature <n>', 'Temperature')
+    .option('--max-tokens <n>', 'Maximum output tokens')
+    .option('--status <status>', 'active, or inactive to pause the agent')
+    .option('--from <file>', 'JSON file with the fields to change (flags win over it)')
+    .option('--json', 'Output raw JSON')
+    .action(async (agentId: string, opts: {
+      name?: string; description?: string; systemPrompt?: string; modelProvider?: string;
+      temperature?: string; maxTokens?: string; status?: string; from?: string; json?: boolean;
+    }) => {
+      try {
+        if (opts.status !== undefined && opts.status !== 'active' && opts.status !== 'inactive') {
+          throw new Error('--status must be active or inactive');
+        }
+        const body = buildUpdate(readFrom(opts.from), {
+          name: opts.name,
+          description: opts.description,
+          systemPrompt: textOrFile(opts.systemPrompt),
+          modelProvider: opts.modelProvider,
+          temperature: numberFlag(opts.temperature, '--temperature'),
+          maxTokens: numberFlag(opts.maxTokens, '--max-tokens'),
+          status: opts.status,
+        });
+        const agent = await getClient().agents.update(agentId, body);
+        if (opts.json) return printJson(agent);
+        console.log(`Agent ${agent.id} updated.`);
         printJson(agent);
       } catch (error) {
         fail(error);
