@@ -78,6 +78,8 @@ export class TenantResource {
    * Logos as data URIs (logoLight / logoDark) or public URLs to download (logoLightUrl / logoDarkUrl); 800 KB.
    * `appIcon` (or `appIconUrl`) is the icon a shared agent link installs with on a phone or desktop:
    * a 512×512 PNG, square, solid background, logo inside the central 80%. `null` removes it.
+   * `termsUrl` / `privacyUrl` (0.8.14) are your own legal pages, https only, linked where your clients
+   * sign up and buy; without them your clients see no legal text. `null` removes one.
    */
   updateBranding(params: Json) { return this.send('PUT', '/branding', params); }
   resetBranding(confirm: Confirmed) { return this.send('DELETE', '/branding', confirm); }

@@ -61,6 +61,10 @@
       "description": "Operational figures, conversation reading and search, LLM analysis and configuration diagnostics for your agents. Scope: agents:read. Organization-wide reads additionally require the TENANT or ADMIN role and are confined to your own customer."
     },
     {
+      "name": "Contacts",
+      "description": "The people your agents talk to: delete everything held about one of them. Scope: agents:write."
+    },
+    {
       "name": "Artifacts",
       "description": "Documents built from typed blocks — reports, test runs, prompt changes — whose figures are resolved from the database by the server, never typed by a model. Versioned; shareable by a public link that hides customer details by default. Scopes: agents:read / agents:write."
     },
@@ -12157,6 +12161,16 @@
                   },
                   "supportEmail": {
                     "type": "string"
+                  },
+                  "termsUrl": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "https address of your terms, linked where your clients sign up and buy. Without it they see no legal text"
+                  },
+                  "privacyUrl": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "https address of your privacy policy, same places"
                   }
                 }
               }
@@ -16104,6 +16118,243 @@
           },
           "403": {
             "description": "TENANT or ADMIN role required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contacts/forget": {
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Forget a contact: delete everything held about one person",
+        "operationId": "forgetContact",
+        "description": "Deletes their conversations, calls, the agents' memory and images, the WhatsApp copy, what agents learned and workflow runs. Figures (message counts, credits) stay. Cannot be undone. Send dryRun: true first to see how much there is, then confirm: true. `remaining` lists what the platform cannot delete (other apps, an external log, Twilio, backups up to 6 months). `complete: false` means a service did not answer (named in `failed`): the history was kept, send the request again. Tenants can name an agent of their clients.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "contact"
+                ],
+                "properties": {
+                  "contact": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Phone with country code (+52 442 123 4567), WhatsApp id, or the sessionId of the conversation"
+                  },
+                  "agentId": {
+                    "type": "string",
+                    "description": "Only this agent. Without it, all of your agents."
+                  },
+                  "dryRun": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Count only, delete nothing"
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "description": "Must be true to delete"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was deleted, or would be",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "payload": {
+                      "type": "object",
+                      "properties": {
+                        "dryRun": {
+                          "type": "boolean"
+                        },
+                        "complete": {
+                          "type": "boolean"
+                        },
+                        "agents": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "messages": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        },
+                        "deleted": {
+                          "type": "object",
+                          "properties": {
+                            "messages": {
+                              "type": "integer"
+                            },
+                            "calls": {
+                              "type": "integer"
+                            },
+                            "memories": {
+                              "type": "integer"
+                            },
+                            "whatsappMessages": {
+                              "type": "integer"
+                            },
+                            "learned": {
+                              "type": "integer",
+                              "nullable": true,
+                              "description": "null in a dry run: only known when it is done"
+                            },
+                            "workflowRuns": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "failed": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "whatsapp",
+                              "memory",
+                              "learned"
+                            ]
+                          }
+                        },
+                        "remaining": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "detail": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a contact, or confirm missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key lacks the required scope (or IP not whitelisted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Agent not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -25999,6 +26250,7 @@
         ],
         "summary": "Remove everything one contact said from an agent's conversation graph",
         "operationId": "forgetConversationContact",
+        "description": "The conversation graph only. To delete a person's data everywhere, use POST /contacts/forget.",
         "parameters": [
           {
             "name": "agentId",

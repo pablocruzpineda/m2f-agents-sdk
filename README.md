@@ -465,7 +465,16 @@ await conv.mentions({ entityType: 'Need', compareWith: 'shared', inCatalogue: fa
 // Each conversation learned costs 2 credits (a new one starts after 12 hours of silence).
 // The graph keeps about 6 months; older messages are skipped and older learning is removed nightly.
 await conv.pushThreads([{ thread_id: 't1', contact: '+523312345678', messages: [{ role: 'contact', text: 'Hi', at: '2026-11-03T15:00:00Z' }] }]);
-await conv.forgetContact(['+523312345678']);
+await conv.forgetContact(['+523312345678']); // this graph only
+
+// Everything held about one person, in every place (0.8.14): see how much first, then delete for good.
+const before = await m2f.contacts.preview('+523312345678');
+const gone = await m2f.contacts.forget('+523312345678'); // gone.complete, gone.remaining
+```
+
+```bash
+m2f contacts forget +523312345678          # only shows how much there is
+m2f contacts forget +523312345678 --yes    # deletes it
 ```
 
 ```bash

@@ -1105,6 +1105,27 @@ export interface SummaryParams {
   bucket?: SummaryBucket;
 }
 
+/** What was deleted about one contact, or would be (`contacts.preview`). */
+export interface ForgetContactResult {
+  dryRun: boolean;
+  /** False when a service did not answer (named in `failed`): the history was kept, call again. */
+  complete: boolean;
+  agents: Array<{ id: string; name: string; messages: number }>;
+  deleted: {
+    messages: number;
+    calls: number;
+    /** Conversations in the agents' working memory. */
+    memories: number;
+    whatsappMessages: number;
+    /** Passages the agents had learned. Null in a preview: only known when it is done. */
+    learned: number | null;
+    workflowRuns: number;
+  };
+  failed: string[];
+  /** What the platform cannot delete: other apps, an external log, Twilio, backups. */
+  remaining: Array<{ code: string; detail: string }>;
+}
+
 export interface OrganizationSummaryParams extends SummaryParams {
   /** A specific agent within the organization, or "all". */
   agentId?: string;

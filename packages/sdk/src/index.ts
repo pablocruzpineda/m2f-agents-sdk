@@ -12,6 +12,7 @@ export { AccountResource } from './resources/account.js';
 export { KnowledgeResource } from './resources/knowledge.js';
 export type { UploadData } from './resources/knowledge.js';
 export { OrganizationResource } from './resources/organization.js';
+export { ContactsResource } from './resources/contacts.js';
 export { ArtifactsResource } from './resources/artifacts.js';
 export { VoiceResource } from './resources/voice.js';
 export { PanelsResource, verifyPanelWebhook } from './resources/panels.js';

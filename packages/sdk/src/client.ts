@@ -7,6 +7,7 @@ import { ScheduledTasksResource } from './resources/scheduledTasks.js';
 import { AccountResource } from './resources/account.js';
 import { KnowledgeResource } from './resources/knowledge.js';
 import { OrganizationResource } from './resources/organization.js';
+import { ContactsResource } from './resources/contacts.js';
 import { ArtifactsResource } from './resources/artifacts.js';
 import { VoiceResource } from './resources/voice.js';
 import { PanelsResource } from './resources/panels.js';
@@ -50,6 +51,8 @@ export class M2FClient {
   readonly scheduledTasks: ScheduledTasksResource;
   readonly account: AccountResource;
   readonly knowledge: KnowledgeResource;
+  /** The people your agents talk to: see or delete what is held about one of them. */
+  readonly contacts: ContactsResource;
   /** Organization-wide reads. TENANT or ADMIN only. */
   readonly organization: OrganizationResource;
   /** Reports, test runs and prompt changes, as versioned, shareable documents. */
@@ -89,6 +92,7 @@ export class M2FClient {
     this.scheduledTasks = new ScheduledTasksResource(http);
     this.account = new AccountResource(http);
     this.organization = new OrganizationResource(http);
+    this.contacts = new ContactsResource(http);
     this.artifacts = new ArtifactsResource(http);
     this.knowledge = new KnowledgeResource(http);
     this.voice = new VoiceResource(http);

@@ -110,8 +110,9 @@ export function registerTenantCommands(program: Command): void {
   const branding = tenant.command('branding').description('White-label branding');
   branding.command('show').action(run(() => c().branding()));
   branding.command('set').option('--logo-light <file|url|dataUri>').option('--logo-dark <file|url|dataUri>').option('--primary <#hex>').option('--secondary <#hex>').option('--name <platformName>').option('--support-email <email>')
+    .option('--terms-url <url>', 'Your terms, linked where your clients sign up and buy ("none" removes it)').option('--privacy-url <url>', 'Your privacy policy, same places ("none" removes it)')
     .option('--app-icon <file|url|dataUri>', 'Icon a shared agent link installs with: a 512x512 PNG')
-    .action(async (o: { logoLight?: string; logoDark?: string; primary?: string; secondary?: string; name?: string; supportEmail?: string; appIcon?: string }) => run(() => {
+    .action(async (o: { logoLight?: string; logoDark?: string; primary?: string; secondary?: string; name?: string; supportEmail?: string; appIcon?: string; termsUrl?: string; privacyUrl?: string }) => run(() => {
       const body: Json = {};
       for (const [flag, field] of [[o.logoLight, 'logoLight'], [o.logoDark, 'logoDark'], [o.appIcon, 'appIcon']] as const) {
         if (!flag) continue;
@@ -122,6 +123,8 @@ export function registerTenantCommands(program: Command): void {
       if (o.secondary) body.secondaryColor = o.secondary;
       if (o.name) body.platformName = o.name;
       if (o.supportEmail) body.supportEmail = o.supportEmail;
+      if (o.termsUrl) body.termsUrl = o.termsUrl === 'none' ? null : o.termsUrl;
+      if (o.privacyUrl) body.privacyUrl = o.privacyUrl === 'none' ? null : o.privacyUrl;
       return c().updateBranding(body);
     })());
   branding.command('reset').option('--yes', 'Confirm').action(async (o: { yes?: boolean }) => run(() => c().resetBranding(yes(o, 'Logos, colours and names are removed.')))());
