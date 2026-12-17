@@ -16401,7 +16401,7 @@
         ],
         "summary": "Execute an agent and wait for the result",
         "operationId": "executeAgent",
-        "description": "Runs the agent with the given input and blocks until the agent finishes or the timeout elapses (default 120s, max 300s).",
+        "description": "Runs the agent itself with the given input and blocks until it finishes or the timeout elapses (default 120s, max 300s). Works whatever the agent's channels are: the answer comes back only in this response, nothing is sent on the agent's WhatsApp or to its output endpoint. The run is recorded in the agent's activities (channel api, via api). Several runs of the same agent can happen at once. The agent and its account must be active. Charged as a request plus the agent's reply.",
         "parameters": [
           {
             "name": "agentId",
@@ -16434,7 +16434,7 @@
                   "sessionId": {
                     "type": "string",
                     "maxLength": 200,
-                    "description": "Who the conversation is with, e.g. your own user or ticket id. The agent keeps one memory per sessionId; without it (and without sender) every call shares the same memory."
+                    "description": "Who the conversation is with, e.g. your own user or ticket id. The agent keeps one memory per sessionId, separate from its WhatsApp, voice and shared-link conversations; without it (and without sender) every call shares the same memory."
                   },
                   "sender": {
                     "type": "string",
@@ -16470,8 +16470,30 @@
                         "agentId": {
                           "type": "string"
                         },
-                        "result": {}
+                        "result": {
+                          "type": "object",
+                          "description": "{ agentId, data }: data is the agent's answer as the runtime returned it (response, media, data…)"
+                        }
                       }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Agent or its account is not active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string"
                     }
                   }
                 }
@@ -16518,25 +16540,6 @@
           },
           "404": {
             "description": "Agent not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "integer",
-                      "example": 200
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Agent is already executing",
             "content": {
               "application/json": {
                 "schema": {

@@ -99,6 +99,8 @@ const { result } = await m2f.agents.execute(agent.id, {
 console.log(result);
 ```
 
+`execute` runs the agent itself, whatever its channels are: if it also answers on WhatsApp, by phone or on a shared link, the answer still comes back only to you, and nothing is sent there. The run is recorded in the agent's own activities, marked as coming from the API, with a memory separate from its other channels. Several runs of the same agent can happen at once.
+
 The client exposes one resource per platform area:
 
 | Resource | Highlights |
